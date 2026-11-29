@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --aq-forest: #103d2e;
+  --aq-forest-mid: #14392b;
+  --aq-forest-light: #174f3b;
+  --aq-gold: #f2c230;
+  --aq-gold-soft: #f5e3a8;
+  --aq-bg: #f6f6f2;
+  --aq-surface: #ffffff;
+  --aq-border: #e3e8e4;
+  --aq-ink: #14211b;
+  --aq-muted: #5f7168;
+  --aq-sage-soft: #e5f0e8;
+}
+
+@theme inline {
+  --color-background: var(--aq-bg);
+  --color-foreground: var(--aq-ink);
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--aq-bg);
+  color: var(--aq-ink);
+  font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: "Manrope", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+}

@@ -1,0 +1,971 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal";
+import { ContentModal } from "@/components/ContentModal";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  EditIcon,
+  GripIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@/components/Icons";
+import { useDss, type CriterionAttribute } from "@/context/DssContext";
+import type { AlternativeInput, CriterionInput } from "@/lib/dss";
+
+export default function InputDataPage() {
+  const router = useRouter();
+  const {
+    analysisTitle,
+    setAnalysisTitle,
+    criteria,
+    alternatives,
+    matrix,
+    dssResult,
+    addCriterion,
+    updateCriterion,
+    deleteCriterion,
+    moveCriterion,
+    reorderCriteria,
+    addAlternative,
+    updateAlternative,
+    deleteAlternative,
+    setMatrixValue,
+    saveToHistory,
+    resetDemoData,
+    clearWorkspace,
+  } = useDss();
+
+  const [titleDraft, setTitleDraft] = useState(analysisTitle);
+  const [titleSavedMsg, setTitleSavedMsg] = useState(false);
+  const [titleError, setTitleError] = useState(false);
+
+  // Box "Isi nilai secara konsisten" & "Input Penilaian" hanya muncul setelah tombol
+  // "Simpan Kriteria dan Alternatif" diklik
+  const [penilaianUnlocked, setPenilaianUnlocked] = useState(false);
+
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  // Modal Tambah / Edit Kriteria
+  const [critModalOpen, setCritModalOpen] = useState(false);
+  const [editingCrit, setEditingCrit] = useState<CriterionInput | null>(null);
+  const [critForm, setCritForm] = useState({
+    code: "",
+    name: "",
+    unit: "",
+    attribute: "benefit" as CriterionAttribute,
+  });
+
+  // Modal Tambah / Edit Alternatif
+  const [altModalOpen, setAltModalOpen] = useState(false);
+  const [editingAlt, setEditingAlt] = useState<AlternativeInput | null>(null);
+  const [altForm, setAltForm] = useState({ code: "", name: "" });
+
+  // Pop-up Konfirmasi Hapus
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: "criterion"; id: string; label: string }
+    | { kind: "alternative"; id: string; label: string }
+    | null
+  >(null);
+
+  const [savingMode, setSavingMode] = useState<"selesai" | "arsip" | null>(
+    null
+  );
+  const [dbFeedback, setDbFeedback] = useState<{
+    type: "ok" | "info";
+    text: string;
+  } | null>(null);
+
+  const sortedCriteria = dssResult.rankSum.items;
+  const totalCells = alternatives.length * criteria.length;
+  const filledCells = alternatives.reduce(
+    (acc, alt) =>
+      acc +
+      criteria.filter((c) => {
+        const v = matrix[alt.id]?.[c.id];
+        return typeof v === "number" && v > 0;
+      }).length,
+    0
+  );
+
+  function focusTitleWithError() {
+    setTitleError(true);
+    const el = document.getElementById("analysis-title");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus();
+    }
+  }
+
+  function handleSaveTitle(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = titleDraft.trim();
+    if (!cleaned) {
+      focusTitleWithError();
+      return;
+    }
+    setTitleError(false);
+    setAnalysisTitle(cleaned);
+    setTitleDraft(cleaned);
+    setTitleSavedMsg(true);
+    setTimeout(() => setTitleSavedMsg(false), 2500);
+  }
+
+  function handleCancelTitle() {
+    setTitleDraft(analysisTitle);
+    setTitleSavedMsg(false);
+    setTitleError(false);
+  }
+
+  function openAddCriterion() {
+    setEditingCrit(null);
+    setCritForm({
+      code: `C${criteria.length + 1}`,
+      name: "",
+      unit: "",
+      attribute: "benefit",
+    });
+    setCritModalOpen(true);
+  }
+
+  function openEditCriterion(c: CriterionInput) {
+    setEditingCrit(c);
+    setCritForm({
+      code: c.code,
+      name: c.name,
+      unit: c.unit ?? "",
+      attribute: c.attribute,
+    });
+    setCritModalOpen(true);
+  }
+
+  function submitCriterion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!critForm.code.trim() || !critForm.name.trim()) return;
+    if (editingCrit) {
+      updateCriterion(editingCrit.id, {
+        code: critForm.code.trim(),
+        name: critForm.name.trim(),
+        unit: critForm.unit.trim(),
+        attribute: critForm.attribute,
+      });
+    } else {
+      addCriterion({
+        code: critForm.code.trim(),
+        name: critForm.name.trim(),
+        unit: critForm.unit.trim(),
+        attribute: critForm.attribute,
+      });
+    }
+    setCritModalOpen(false);
+  }
+
+  function openAddAlternative() {
+    setEditingAlt(null);
+    setAltForm({ code: `A${alternatives.length + 1}`, name: "" });
+    setAltModalOpen(true);
+  }
+
+  function openEditAlternative(a: AlternativeInput) {
+    setEditingAlt(a);
+    setAltForm({ code: a.code, name: a.name });
+    setAltModalOpen(true);
+  }
+
+  function submitAlternative(e: React.FormEvent) {
+    e.preventDefault();
+    if (!altForm.code.trim() || !altForm.name.trim()) return;
+    if (editingAlt) {
+      updateAlternative(editingAlt.id, {
+        code: altForm.code.trim(),
+        name: altForm.name.trim(),
+      });
+    } else {
+      addAlternative({
+        code: altForm.code.trim(),
+        name: altForm.name.trim(),
+      });
+    }
+    setAltModalOpen(false);
+  }
+
+  function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    if (deleteTarget.kind === "criterion") {
+      deleteCriterion(deleteTarget.id);
+    } else {
+      deleteAlternative(deleteTarget.id);
+    }
+    setDeleteTarget(null);
+  }
+
+  async function handleSave(status: "selesai" | "arsip") {
+    const finalTitle = titleDraft.trim();
+    if (!finalTitle) {
+      focusTitleWithError();
+      return;
+    }
+    setTitleError(false);
+    setAnalysisTitle(finalTitle);
+    saveToHistory(status);
+    setSavingMode(status);
+    setDbFeedback(null);
+
+    try {
+      const res = await fetch("/api/calculations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: finalTitle,
+          status,
+          criteria,
+          alternatives,
+          matrix,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setDbFeedback({
+          type: "ok",
+          text:
+            status === "selesai"
+              ? `Perhitungan selesai disimpan ke database (ID #${json.calculationId}).`
+              : `Data berhasil disimpan sebagai Arsip (ID #${json.calculationId}).`,
+        });
+      } else {
+        setDbFeedback({
+          type: "info",
+          text:
+            status === "selesai"
+              ? "Tersimpan di riwayat sesi lokal (MySQL belum tersambung)."
+              : "Disimpan sebagai Arsip di sesi lokal (MySQL belum tersambung).",
+        });
+      }
+    } catch {
+      setDbFeedback({
+        type: "info",
+        text: "Tersimpan di sesi lokal (endpoint database belum aktif).",
+      });
+    } finally {
+      setSavingMode(null);
+      if (status === "selesai") {
+        router.push("/hasil");
+      }
+    }
+  }
+
+  return (
+    <AppShell pageTitle="Input Data">
+      <div className="space-y-6">
+        {/* Judul Halaman + Tombol Isi Data Contoh / Analisis Baru */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="font-display text-2xl font-extrabold text-[#14211B]">
+              Input Data Penilaian
+            </h1>
+            <p className="text-sm text-[#5F7168]">
+              Berikan nilai setiap alternatif terhadap kriteria
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {criteria.length === 0 && alternatives.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  resetDemoData();
+                  setTitleDraft("Analisis Prioritas Mitigasi Polusi Udara");
+                }}
+                className="rounded-xl border border-[#CFDAD3] bg-white px-4 py-2 text-xs font-bold text-[#14392B] hover:bg-[#FAFBF9] transition cursor-pointer"
+              >
+                Isi Data Contoh
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  clearWorkspace();
+                  setTitleDraft("");
+                  setPenilaianUnlocked(false);
+                }}
+                className="rounded-xl border border-[#CFDAD3] bg-white px-4 py-2 text-xs font-bold text-[#5F7168] hover:bg-[#FAFBF9] transition cursor-pointer"
+              >
+                Analisis Baru (Kosongkan)
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Banner Informasi: URUTAN KRITERIA MENENTUKAN BOBOT PRIORITAS (persis mockup) */}
+        <section className="rounded-xl bg-[#E5F0E8] border border-[#DCE9DF] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#174F3B]">
+              URUTAN KRITERIA MENENTUKAN BOBOT PRIORITAS
+            </p>
+            <p className="text-sm text-[#3A4941]">
+              Seret dan lepas untuk mengubah urutan. Rank 1 memiliki bobot
+              paling tinggi.
+            </p>
+          </div>
+          <Link
+            href="/bobot"
+            className="inline-flex items-center justify-center rounded-lg bg-white border border-[#CFDAD3] px-4 py-2 text-xs font-bold text-[#14392B] hover:bg-[#FAFBF9] transition shrink-0 w-fit"
+          >
+            Lihat Bobot
+          </Link>
+        </section>
+
+        {/* 1. Kartu Judul Analisis */}
+        <form
+          onSubmit={handleSaveTitle}
+          className="rounded-2xl bg-white border border-[#E3E8E4] overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#EDF0ED]">
+            <p className="text-[11px] font-bold uppercase tracking-[1.54px] text-[#5F7168]">
+              JUDUL
+            </p>
+            <h2 className="font-display text-[18px] font-extrabold text-[#14211B] mt-0.5">
+              Judul Analisis
+            </h2>
+          </div>
+
+          <div className="px-6 py-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="flex-1 space-y-1.5">
+              <label
+                htmlFor="analysis-title"
+                className="block text-[13px] font-bold text-[#14211B]"
+              >
+                Judul <span className="text-[#B42318]">*</span>
+              </label>
+              <input
+                id="analysis-title"
+                type="text"
+                value={titleDraft}
+                onChange={(e) => {
+                  setTitleDraft(e.target.value);
+                  if (e.target.value.trim()) setTitleError(false);
+                }}
+                placeholder="Masukkan judul analisis..."
+                aria-invalid={titleError}
+                className={`w-full h-[44px] rounded-[10px] border px-3.5 text-sm text-[#14211B] focus:outline-none focus:ring-2 transition ${
+                  titleError
+                    ? "border-red-500 bg-red-50/40 ring-2 ring-red-500/20 focus:border-red-600 focus:ring-red-500/30"
+                    : "border-[#CFDAD3] bg-white focus:ring-[#21604A]/25 focus:border-[#21604A]"
+                }`}
+              />
+              {titleError && (
+                <p className="text-xs font-semibold text-[#B42318]">
+                  Wajib isi judul analisis terlebih dahulu.
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleCancelTitle}
+                className="h-[44px] px-5 rounded-[10px] border border-[#CFDAD3] bg-white text-sm font-bold text-[#14392B] hover:bg-[#F6F6F2] transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="h-[44px] px-5 rounded-[10px] bg-[#21604A] border border-[#21604A] text-sm font-bold text-white hover:bg-[#174F3B] transition cursor-pointer"
+              >
+                Simpan Judul
+              </button>
+            </div>
+          </div>
+
+          {titleSavedMsg && (
+            <div className="px-6 pb-4 text-xs font-semibold text-[#174F3B]">
+              ✓ Judul analisis berhasil disimpan.
+            </div>
+          )}
+        </form>
+
+        {/* 2. KRITERIA & ALTERNATIF */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          {/* PRIORITAS KRITERIA (7 cols) */}
+          <section className="xl:col-span-7 rounded-2xl bg-white border border-[#E3E8E4] p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#738078]">
+                  PRIORITAS KRITERIA
+                </p>
+                <h2 className="font-display text-lg font-bold text-[#14211B]">
+                  Kriteria ({criteria.length})
+                </h2>
+                <p className="text-xs text-[#5F7168] mt-0.5 leading-relaxed">
+                  Kriteria adalah faktor atau ukuran yang digunakan sebagai
+                  dasar untuk menilai dan membandingkan setiap alternatif.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openAddCriterion}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#14392B] text-white px-3.5 py-2 text-xs font-semibold hover:bg-[#174F3B] transition shrink-0 cursor-pointer"
+              >
+                <PlusIcon className="w-3.5 h-3.5" />
+                <span>Tambah Kriteria</span>
+              </button>
+            </div>
+
+            {sortedCriteria.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#CFDAD3] bg-[#FAFBF9] px-6 py-10 text-center space-y-2">
+                <p className="font-display text-sm font-bold text-[#14211B]">
+                  Belum ada kriteria
+                </p>
+                <p className="text-xs text-[#5F7168] max-w-sm mx-auto leading-relaxed">
+                  Klik Tambah Kriteria untuk menambahkan kriteria pertama,
+                  misalnya intensitas lalu lintas.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {sortedCriteria.map((c, index) => (
+                  <div
+                    key={c.id}
+                    draggable
+                    onDragStart={() => setDragIndex(index)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragIndex !== null && dragIndex !== index) {
+                        reorderCriteria(dragIndex, index);
+                      }
+                      setDragIndex(null);
+                    }}
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-[#E3E8E4] bg-[#FAFBF9] hover:border-[#B4CDBF] px-3.5 py-3 transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className="text-[#9AA59F] cursor-grab active:cursor-grabbing"
+                        title="Seret untuk ubah prioritas"
+                      >
+                        <GripIcon className="w-4 h-4" />
+                      </span>
+                      <span className="w-7 h-7 rounded-lg bg-[#14392B] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        {c.rankOrder}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs font-bold text-[#174F3B]">
+                            {c.code}
+                          </span>
+                          <span className="font-semibold text-sm text-[#14211B] truncate">
+                            {c.name}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              c.attribute === "benefit"
+                                ? "bg-[#E5F0E8] text-[#174F3B]"
+                                : "bg-amber-100 text-[#A3652B]"
+                            }`}
+                          >
+                            {c.attribute === "benefit" ? "↑ Benefit" : "↓ Cost"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#738078] mt-0.5">
+                          {c.unit ? `Satuan: ${c.unit} · ` : ""}
+                          Estimasi bobot:{" "}
+                          <strong className="text-[#14211B]">
+                            {c.weightPercent.toFixed(1)}%
+                          </strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveCriterion(c.id, "up")}
+                        disabled={index === 0}
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        title="Naikkan prioritas"
+                      >
+                        <ArrowUpIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveCriterion(c.id, "down")}
+                        disabled={index === sortedCriteria.length - 1}
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        title="Turunkan prioritas"
+                      >
+                        <ArrowDownIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditCriterion(c)}
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-white hover:text-[#14392B] cursor-pointer"
+                        title="Edit kriteria"
+                      >
+                        <EditIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: "criterion",
+                            id: c.id,
+                            label: `${c.code} (${c.name})`,
+                          })
+                        }
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-red-50 hover:text-[#B42318] cursor-pointer"
+                        title="Hapus kriteria"
+                      >
+                        <TrashIcon className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* PRIORITAS ALTERNATIF (5 cols) */}
+          <section className="xl:col-span-5 rounded-2xl bg-white border border-[#E3E8E4] p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#738078]">
+                  PRIORITAS ALTERNATIF
+                </p>
+                <h2 className="font-display text-lg font-bold text-[#14211B]">
+                  Alternatif ({alternatives.length})
+                </h2>
+                <p className="text-xs text-[#5F7168] mt-0.5 leading-relaxed">
+                  Alternatif adalah daftar pilihan atau kandidat yang sedang
+                  dibandingkan untuk dipilih yang terbaik.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openAddAlternative}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#14392B] text-white px-3.5 py-2 text-xs font-semibold hover:bg-[#174F3B] transition shrink-0 cursor-pointer"
+              >
+                <PlusIcon className="w-3.5 h-3.5" />
+                <span>Tambah Alternatif</span>
+              </button>
+            </div>
+
+            {alternatives.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#CFDAD3] bg-[#FAFBF9] px-6 py-10 text-center space-y-2">
+                <p className="font-display text-sm font-bold text-[#14211B]">
+                  Belum ada alternatif
+                </p>
+                <p className="text-xs text-[#5F7168] max-w-sm mx-auto leading-relaxed">
+                  Klik Tambah Alternatif untuk menambahkan alternatif pertama,
+                  misalnya nama desa.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {alternatives.map((alt) => (
+                  <div
+                    key={alt.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E3E8E4] bg-[#FAFBF9] px-3.5 py-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="inline-flex items-center justify-center w-9 h-7 rounded-md bg-[#E5F0E8] text-[#174F3B] font-mono text-xs font-bold shrink-0">
+                        {alt.code}
+                      </span>
+                      <span className="font-semibold text-sm text-[#14211B] truncate">
+                        {alt.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditAlternative(alt)}
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-white hover:text-[#14392B] cursor-pointer"
+                        title="Edit alternatif"
+                      >
+                        <EditIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: "alternative",
+                            id: alt.id,
+                            label: `${alt.code} (${alt.name})`,
+                          })
+                        }
+                        className="p-1.5 rounded-md text-[#5F7168] hover:bg-red-50 hover:text-[#B42318] cursor-pointer"
+                        title="Hapus alternatif"
+                      >
+                        <TrashIcon className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Tombol Simpan Kriteria dan Alternatif — Membuka Box Penilaian di bawahnya */}
+        <section className="rounded-2xl bg-white border border-[#E3E8E4] px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <p className="text-sm font-bold text-[#14211B]">
+              Simpan Kriteria dan Alternatif
+            </p>
+            <p className="text-xs text-[#5F7168]">
+              {criteria.length < 1 || alternatives.length < 2
+                ? "Tambahkan minimal 1 kriteria dan 2 alternatif untuk menyimpan."
+                : penilaianUnlocked
+                ? "Struktur kriteria & alternatif tersimpan. Lengkapi nilai penilaian di bawah."
+                : `${criteria.length} kriteria dan ${alternatives.length} alternatif siap disimpan untuk membuka tabel penilaian.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={criteria.length < 1 || alternatives.length < 2}
+            onClick={() => setPenilaianUnlocked(true)}
+            className="rounded-xl bg-[#14392B] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#174F3B] disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0 cursor-pointer"
+          >
+            Simpan Kriteria dan Alternatif
+          </button>
+        </section>
+
+        {/* Box "Isi nilai secara konsisten" + Matriks Penilaian — MUNCUL BERBARENGAN setelah Simpan Kriteria & Alternatif diklik */}
+        {penilaianUnlocked && criteria.length >= 1 && alternatives.length >= 2 && (
+          <>
+            {/* Info Box: Isi nilai secara konsisten */}
+            <section className="rounded-[9px] bg-[#F0F6F1] border border-[#DCE8DE] px-4 py-3.5 flex items-start sm:items-center gap-3">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                className="w-[18px] h-[18px] text-[#47715B] shrink-0 mt-0.5 sm:mt-0"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 16v-4M12 8h.01" strokeLinecap="round" />
+              </svg>
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-bold text-[#47715B]">
+                  Isi nilai secara konsisten
+                </h3>
+                <p className="text-xs text-[#718B7D] leading-relaxed">
+                  Input nilai berdasarkan data dengan satuan yang seragam pada
+                  masing-masing kriteria. Sistem akan menormalisasi perbedaan
+                  skala secara otomatis sesuai atribut kriteria (Benefit/Cost).
+                </p>
+              </div>
+            </section>
+
+            {/* 3. INPUT DATA PENILAIAN (MATRIKS KEPUTUSAN) */}
+            <section className="rounded-2xl bg-white border border-[#E3E8E4] overflow-hidden">
+              <div className="p-5 sm:p-6 border-b border-[#E3E8E4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#738078]">
+                    MATRIKS KEPUTUSAN
+                  </p>
+                  <h2 className="font-display text-lg font-bold text-[#14211B]">
+                    Penilaian Alternatif
+                  </h2>
+                </div>
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#E5F0E8] text-[#174F3B] text-xs font-bold shrink-0">
+                  {filledCells} / {totalCells} terisi
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E3E8E4] bg-[#FAFBF9]">
+                      <th className="py-3.5 px-5 text-xs font-bold text-[#5F7168] uppercase tracking-wider min-w-[180px]">
+                        Alternatif
+                      </th>
+                      {sortedCriteria.map((c) => (
+                        <th
+                          key={c.id}
+                          className="py-3.5 px-3 text-left min-w-[130px]"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-[#174F3B]">
+                              {c.code}
+                            </span>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                c.attribute === "benefit"
+                                  ? "bg-[#E5F0E8] text-[#174F3B]"
+                                  : "bg-amber-100 text-[#A3652B]"
+                              }`}
+                            >
+                              {c.attribute === "benefit" ? "Benefit" : "Cost"}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-[#14211B] mt-0.5 truncate max-w-[150px]">
+                            {c.name}
+                          </div>
+                          <div className="text-[11px] text-[#738078]">
+                            Bobot {c.weightPercent.toFixed(1)}%
+                          </div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EDF0ED]">
+                    {alternatives.map((alt) => (
+                      <tr key={alt.id} className="hover:bg-[#FAFBF9]/60">
+                        <td className="py-3.5 px-5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="inline-flex items-center justify-center w-8 h-6 rounded bg-[#E5F0E8] text-[#174F3B] font-mono text-xs font-bold">
+                              {alt.code}
+                            </span>
+                            <span className="font-semibold text-sm text-[#14211B]">
+                              {alt.name}
+                            </span>
+                          </div>
+                        </td>
+                        {sortedCriteria.map((c) => (
+                          <td key={c.id} className="py-3 px-3">
+                            <input
+                              type="number"
+                              step="any"
+                              value={matrix[alt.id]?.[c.id] ?? 0}
+                              onChange={(e) =>
+                                setMatrixValue(
+                                  alt.id,
+                                  c.id,
+                                  parseFloat(e.target.value)
+                                )
+                              }
+                              className="w-full rounded-lg border border-[#CFDAD3] bg-white px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/30 focus:border-[#174F3B]"
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {dbFeedback && (
+                <div
+                  className={`mx-6 mt-4 rounded-xl px-4 py-2.5 text-xs font-medium ${
+                    dbFeedback.type === "ok"
+                      ? "bg-[#E5F0E8] text-[#174F3B]"
+                      : "bg-[#F6F6F2] text-[#5F7168] border border-[#E3E8E4]"
+                  }`}
+                >
+                  {dbFeedback.text}
+                </div>
+              )}
+
+              <div className="p-5 sm:p-6 bg-[#FAFBF9] border-t border-[#E3E8E4] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <Link
+                  href="/bobot"
+                  className="text-sm font-semibold text-[#174F3B] hover:underline"
+                >
+                  Lihat Bobot Rank Sum →
+                </Link>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSave("arsip")}
+                    disabled={savingMode !== null}
+                    className="rounded-xl border border-[#CFDAD3] bg-white px-4 py-2.5 text-sm font-semibold text-[#14211B] hover:bg-[#F6F6F2] disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {savingMode === "arsip"
+                      ? "Menyimpan..."
+                      : "Simpan sebagai Arsip"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSave("selesai")}
+                    disabled={savingMode !== null}
+                    className="rounded-xl bg-[#14392B] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#174F3B] disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {savingMode === "selesai"
+                      ? "Menghitung..."
+                      : "Hitung Ranking (TOPSIS) & Simpan"}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+
+      {/* MODAL TAMBAH / EDIT KRITERIA — Tinggi & lebar box Atribut disamakan (h-[42px]) */}
+      <ContentModal open={critModalOpen} onClose={() => setCritModalOpen(false)}>
+        <form
+          onSubmit={submitCriterion}
+          className="rounded-2xl bg-white border border-[#E3E8E4] p-6 space-y-4 shadow-xl"
+        >
+          <h3 className="font-display text-lg font-bold text-[#14211B]">
+            {editingCrit ? "Edit Kriteria" : "Tambah Kriteria"}
+          </h3>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Kode
+              </label>
+              <input
+                type="text"
+                required
+                value={critForm.code}
+                onChange={(e) =>
+                  setCritForm((f) => ({ ...f, code: e.target.value }))
+                }
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Nama Kriteria
+              </label>
+              <input
+                type="text"
+                required
+                value={critForm.name}
+                onChange={(e) =>
+                  setCritForm((f) => ({ ...f, name: e.target.value }))
+                }
+                placeholder="Contoh: PM2.5"
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Satuan (Opsional)
+              </label>
+              <input
+                type="text"
+                value={critForm.unit}
+                onChange={(e) =>
+                  setCritForm((f) => ({ ...f, unit: e.target.value }))
+                }
+                placeholder="µg/m³, %, Skor"
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Atribut
+              </label>
+              <select
+                value={critForm.attribute}
+                onChange={(e) =>
+                  setCritForm((f) => ({
+                    ...f,
+                    attribute: e.target.value as CriterionAttribute,
+                  }))
+                }
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              >
+                <option value="benefit">↑ Benefit</option>
+                <option value="cost">↓ Cost</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCritModalOpen(false)}
+              className="rounded-xl border border-[#CFDAD3] px-4 py-2 text-sm font-semibold text-[#5F7168] hover:bg-[#F6F6F2] cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer"
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      </ContentModal>
+
+      {/* MODAL TAMBAH / EDIT ALTERNATIF */}
+      <ContentModal open={altModalOpen} onClose={() => setAltModalOpen(false)}>
+        <form
+          onSubmit={submitAlternative}
+          className="rounded-2xl bg-white border border-[#E3E8E4] p-6 space-y-4 shadow-xl"
+        >
+          <h3 className="font-display text-lg font-bold text-[#14211B]">
+            {editingAlt ? "Edit Alternatif" : "Tambah Alternatif"}
+          </h3>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Kode
+              </label>
+              <input
+                type="text"
+                required
+                value={altForm.code}
+                onChange={(e) =>
+                  setAltForm((f) => ({ ...f, code: e.target.value }))
+                }
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-semibold text-[#5F7168] mb-1.5">
+                Nama Alternatif / Wilayah
+              </label>
+              <input
+                type="text"
+                required
+                value={altForm.name}
+                onChange={(e) =>
+                  setAltForm((f) => ({ ...f, name: e.target.value }))
+                }
+                placeholder="Contoh: Cikeruh"
+                className="w-full h-[42px] rounded-lg border border-[#CFDAD3] bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAltModalOpen(false)}
+              className="rounded-xl border border-[#CFDAD3] px-4 py-2 text-sm font-semibold text-[#5F7168] hover:bg-[#F6F6F2] cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer"
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      </ContentModal>
+
+      {/* POP-UP KONFIRMASI HAPUS */}
+      <ConfirmDeleteModal
+        open={deleteTarget !== null}
+        title={
+          deleteTarget?.kind === "criterion"
+            ? "Hapus Kriteria?"
+            : "Hapus Alternatif?"
+        }
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus ${deleteTarget.label}? Seluruh nilai penilaian yang terkait pada matriks keputusan juga akan dihapus.`
+            : ""
+        }
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
+    </AppShell>
+  );
+}
