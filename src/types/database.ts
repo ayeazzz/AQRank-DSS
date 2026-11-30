@@ -7,7 +7,6 @@ export interface User {
   user_id: number;
   name: string;
   email: string;
-  institution: string;
   password_hash: string;
   created_at: string;
   updated_at: string;

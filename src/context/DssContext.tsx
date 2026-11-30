@@ -42,7 +42,6 @@ export interface HistoryItem {
 export interface UserProfile {
   name: string;
   email: string;
-  institution: string;
   joinedAt: string;
   lastLogin: string;
 }
@@ -50,6 +49,9 @@ export interface UserProfile {
 interface DssContextValue {
   analysisTitle: string;
   setAnalysisTitle: (title: string) => void;
+  activeHistoryId: string | null;
+  activeDbCalculationId: number | null;
+  setActiveArchive: (dbCalculationId: number) => void;
   criteria: CriterionInput[];
   alternatives: AlternativeInput[];
   matrix: DecisionMatrix;
@@ -157,17 +159,20 @@ const DssContext = createContext<DssContextValue | null>(null);
 
 export function DssProvider({ children }: { children: React.ReactNode }) {
   const [analysisTitle, setAnalysisTitle] = useState("");
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [activeDbCalculationId, setActiveDbCalculationId] = useState<
+    number | null
+  >(null);
   const [criteria, setCriteria] = useState<CriterionInput[]>([]);
   const [alternatives, setAlternatives] = useState<AlternativeInput[]>([]);
   const [matrix, setMatrix] = useState<DecisionMatrix>({});
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [user, setUser] = useState<UserProfile>({
-    name: "Dr. Aditya",
-    email: "dr.aditya@email.com",
-    institution: "Dinas Lingkungan Hidup",
-    joinedAt: "12 Jan 2026",
-    lastLogin: "Hari ini, 08.42",
+    name: "Pengguna",
+    email: "",
+    joinedAt: "-",
+    lastLogin: "-",
   });
 
   // Perhitungan Rank Sum + TOPSIS selalu dihitung ulang secara dinamis oleh sistem
@@ -178,36 +183,60 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUserFromDb = useCallback(async () => {
     try {
-      const res = await fetch("/api/user");
+      const res = await fetch("/api/user", { cache: "no-store" });
       if (!res.ok) return;
       const json = (await res.json()) as {
         user?: {
           name: string;
           email: string;
-          institution?: string;
           createdAt?: string;
+          lastLogin?: string;
         };
       };
       if (json.user) {
-        const joinedAt = json.user.createdAt
-          ? new Date(json.user.createdAt).toLocaleDateString("id-ID", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            })
-          : undefined;
+        const formatDateTime = (iso?: string, relativeToday = false) => {
+          if (!iso) return "-";
+          const d = new Date(iso);
+          if (Number.isNaN(d.getTime())) return "-";
+          const timeStr = d.toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          });
+          if (relativeToday) {
+            const now = new Date();
+            const isSameDay =
+              d.getFullYear() === now.getFullYear() &&
+              d.getMonth() === now.getMonth() &&
+              d.getDate() === now.getDate();
+            if (isSameDay) {
+              return `Hari ini, ${timeStr}`;
+            }
+          }
+          const dateStr = d.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+          return `${dateStr}, ${timeStr}`;
+        };
+
+        const joinedAt = formatDateTime(json.user.createdAt, false);
+        const lastLogin = formatDateTime(
+          json.user.lastLogin ?? json.user.createdAt,
+          true
+        );
+
         setUser((prev) => ({
           ...prev,
           name: json.user!.name,
           email: json.user!.email,
-          ...(json.user!.institution !== undefined
-            ? { institution: json.user!.institution }
-            : {}),
-          ...(joinedAt ? { joinedAt } : {}),
+          joinedAt,
+          lastLogin,
         }));
       }
     } catch {
-      // Tetap gunakan profil sesi lokal jika endpoint belum aktif
+      // Tetap gunakan profil saat ini jika endpoint belum aktif
     }
   }, []);
 
@@ -401,13 +430,26 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
       matrix: structuredClone(matrix),
     };
 
-    setHistory((prev) => [item, ...prev]);
+    setHistory((prev) => {
+      if (activeHistoryId) {
+        const exists = prev.some((h) => h.id === activeHistoryId);
+        if (exists) {
+          return prev.map((h) =>
+            h.id === activeHistoryId ? { ...item, id: activeHistoryId } : h
+          );
+        }
+      }
+      return [item, ...prev];
+    });
     return item;
   };
 
   const loadFromHistory = async (id: string) => {
     const found = history.find((h) => h.id === id);
     if (!found) return;
+
+    setActiveHistoryId(found.id);
+    setActiveDbCalculationId(found.dbCalculationId ?? null);
 
     if (found.dbCalculationId && found.criteria.length === 0) {
       try {
@@ -463,10 +505,16 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
         // Tetap hapus dari state lokal jika offline
       }
     }
+    if (activeHistoryId === id) {
+      setActiveHistoryId(null);
+      setActiveDbCalculationId(null);
+    }
     setHistory((prev) => prev.filter((h) => h.id !== id));
   };
 
   const resetDemoData = () => {
+    setActiveHistoryId(null);
+    setActiveDbCalculationId(null);
     setAnalysisTitle("Analisis Prioritas Mitigasi Polusi Udara");
     setCriteria(INITIAL_CRITERIA);
     setAlternatives(INITIAL_ALTERNATIVES);
@@ -474,10 +522,17 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearWorkspace = () => {
+    setActiveHistoryId(null);
+    setActiveDbCalculationId(null);
     setAnalysisTitle("");
     setCriteria([]);
     setAlternatives([]);
     setMatrix({});
+  };
+
+  const setActiveArchive = (dbCalculationId: number) => {
+    setActiveHistoryId(`db-${dbCalculationId}`);
+    setActiveDbCalculationId(dbCalculationId);
   };
 
   const updateUser = (patch: Partial<UserProfile>) => {
@@ -489,6 +544,9 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
       value={{
         analysisTitle,
         setAnalysisTitle,
+        activeHistoryId,
+        activeDbCalculationId,
+        setActiveArchive,
         criteria,
         alternatives,
         matrix,

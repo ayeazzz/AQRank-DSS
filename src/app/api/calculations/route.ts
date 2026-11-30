@@ -86,6 +86,7 @@ export async function GET() {
 interface SaveCalculationBody {
   title: string;
   status?: "selesai" | "arsip";
+  replaceCalculationId?: number;
   criteria: CriterionInput[];
   alternatives: AlternativeInput[];
   matrix: DecisionMatrix;
@@ -101,7 +102,53 @@ export async function POST(request: Request) {
     const userId = await resolveActiveUserId(supabase);
 
     const body = (await request.json()) as SaveCalculationBody;
-    const title = body.title?.trim() || "Analisis Prioritas Polusi Udara";
+    const title = body.title?.trim() ?? "";
+    const replaceId =
+      typeof body.replaceCalculationId === "number" &&
+      Number.isFinite(body.replaceCalculationId)
+        ? body.replaceCalculationId
+        : null;
+
+    if (!title) {
+      return NextResponse.json(
+        { error: "Judul analisis wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    // Cek judul duplikat untuk user yang sama (abaikan arsip yang sedang dilanjutkan)
+    let dupQuery = supabase
+      .from("calculations")
+      .select("calculation_id")
+      .eq("user_id", userId)
+      .ilike("title", title)
+      .limit(1);
+
+    if (replaceId !== null) {
+      dupQuery = dupQuery.neq("calculation_id", replaceId);
+    }
+
+    const { data: dupTitle } = await dupQuery.maybeSingle();
+
+    if (dupTitle) {
+      return NextResponse.json(
+        {
+          error:
+            "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // Jika sedang melanjutkan arsip, hapus versi arsip lama agar ter-update bersih tanpa duplikat
+    if (replaceId !== null) {
+      await supabase
+        .from("calculations")
+        .delete()
+        .eq("calculation_id", replaceId)
+        .eq("user_id", userId);
+    }
+
     const status: "selesai" | "arsip" =
       body.status === "arsip" ? "arsip" : "selesai";
 

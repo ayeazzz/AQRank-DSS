@@ -12,7 +12,7 @@ export async function GET() {
     const supabase = await createClient();
     const { data: user, error } = await supabase
       .from("users")
-      .select("user_id, name, email, institution, created_at")
+      .select("user_id, name, email, created_at, updated_at")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -31,8 +31,8 @@ export async function GET() {
         userId: user.user_id,
         name: user.name,
         email: user.email,
-        institution: user.institution ?? "",
         createdAt: user.created_at,
+        lastLogin: user.updated_at,
       },
     });
   } catch (error) {
@@ -45,7 +45,6 @@ export async function GET() {
 interface UpdateUserBody {
   name?: string;
   email?: string;
-  institution?: string;
 }
 
 export async function PATCH(request: Request) {
@@ -61,7 +60,6 @@ export async function PATCH(request: Request) {
     const body = (await request.json()) as UpdateUserBody;
     const name = body.name?.trim() ?? "";
     const email = body.email?.trim().toLowerCase() ?? "";
-    const institution = body.institution?.trim() ?? "";
 
     if (!name || !email) {
       return NextResponse.json(
@@ -90,7 +88,6 @@ export async function PATCH(request: Request) {
       .update({
         name,
         email,
-        institution,
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", userId);
@@ -100,8 +97,8 @@ export async function PATCH(request: Request) {
     }
 
     return NextResponse.json({
-      message: "Profil berhasil diperbarui di Supabase.",
-      user: { userId, name, email, institution },
+      message: "Profil berhasil diperbarui",
+      user: { userId, name, email },
     });
   } catch (error) {
     const message =

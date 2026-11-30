@@ -15,16 +15,29 @@ const STEPS = [
 
 export default function SignUpPage() {
   const router = useRouter();
-  const { updateUser, refreshUserFromDb, refreshHistoryFromDb } = useDss();
+  const { refreshUserFromDb, refreshHistoryFromDb } = useDss();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const passwordValid = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password);
+  const passwordError =
+    password.length > 0 && !passwordValid
+      ? "Minimal 8 karakter, kombinasi huruf dan angka."
+      : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    if (!passwordValid) {
+      setErrorMsg(
+        "Kata sandi minimal 8 karakter dan harus mengandung kombinasi huruf dan angka."
+      );
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/signup", {
@@ -34,24 +47,13 @@ export default function SignUpPage() {
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
-        if (res.status === 500) {
-          // Database belum tersambung: fallback ke mode demo lokal
-          if (name.trim() && email.trim()) {
-            updateUser({ name: name.trim(), email: email.trim() });
-          }
-          router.push("/dashboard");
-          return;
-        }
         setErrorMsg(json.error ?? "Gagal mendaftarkan akun.");
         return;
       }
       await Promise.all([refreshUserFromDb(), refreshHistoryFromDb()]);
       router.push("/dashboard");
     } catch {
-      if (name.trim() && email.trim()) {
-        updateUser({ name: name.trim(), email: email.trim() });
-      }
-      router.push("/dashboard");
+      setErrorMsg("Tidak dapat terhubung ke server. Coba lagi.");
     } finally {
       setLoading(false);
     }
@@ -144,7 +146,7 @@ export default function SignUpPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
+                placeholder="nama@gmail.com"
                 className="w-full rounded-xl border border-[#CFD8D2] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#14392B]/25 focus:border-[#14392B]"
               />
             </div>
@@ -153,15 +155,78 @@ export default function SignUpPage() {
               <label className="block text-xs font-semibold text-[#14211B] mb-1.5">
                 Password
               </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Buat password"
-                className="w-full rounded-xl border border-[#CFD8D2] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#14392B]/25 focus:border-[#14392B]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Buat password"
+                  className={`w-full rounded-xl border pl-4 pr-11 py-2.5 text-sm focus:outline-none focus:ring-2 transition ${
+                    passwordError
+                      ? "border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-500/20"
+                      : "border-[#CFD8D2] focus:ring-[#14392B]/25 focus:border-[#14392B]"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={
+                    showPassword
+                      ? "Sembunyikan kata sandi"
+                      : "Tampilkan kata sandi"
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#5F7168] hover:text-[#14392B] transition cursor-pointer"
+                >
+                  {showPassword ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      className="w-4 h-4"
+                    >
+                      <path
+                        d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <line
+                        x1="1"
+                        y1="1"
+                        x2="23"
+                        y2="23"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  ) : (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      className="w-4 h-4"
+                    >
+                      <path
+                        d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+              <p
+                className={`text-[11px] mt-1.5 ${
+                  passwordError
+                    ? "font-semibold text-[#B42318]"
+                    : "text-[#738078]"
+                }`}
+              >
+                Minimal 8 karakter, kombinasi huruf dan angka.
+              </p>
             </div>
           </div>
 

@@ -29,7 +29,6 @@ export async function resolveActiveUserId(
     .insert({
       name: "Dr. Aditya",
       email: "dr.aditya@email.com",
-      institution: "Dinas Lingkungan Hidup",
       password_hash: "demo_seed_password123",
     })
     .select("user_id")

@@ -59,32 +59,211 @@ export default function HasilRankingPage() {
   const topPriority = rankings[0];
 
   function handleDownloadCsv() {
-    const headers = [
-      "Prioritas",
-      "Rank",
-      "Kode",
-      "Alternatif",
-      "D+",
-      "D-",
-      "CI",
-      "Status",
-    ];
-    const rows = rankings.map((r) => [
-      r.priorityOrder,
-      r.rank,
-      r.code,
-      `"${r.name}"`,
-      r.distancePositive.toFixed(6),
-      r.distanceNegative.toFixed(6),
-      r.preferenceScore.toFixed(6),
-      `"${r.statusLabel}"`,
-    ]);
-    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const esc = (v: string | number) => {
+      const s = String(v);
+      return s.includes(",") || s.includes('"') || s.includes("\n")
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
+    };
+    const row = (cols: (string | number)[]) => cols.map(esc).join(",");
+
+    const lines: string[] = [];
+    const exportedAt = new Date().toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    // Header Laporan
+    lines.push(row(["LAPORAN HASIL ANALISIS AQ-RANK DSS (RANK SUM + TOPSIS)"]));
+    lines.push(row(["Judul Analisis", analysisTitle || "Analisis Kualitas Udara"]));
+    lines.push(row(["Tanggal Ekspor", exportedAt]));
+    lines.push(row(["Jumlah Kriteria (n)", dssResult.rankSum.n]));
+    lines.push(row(["Jumlah Alternatif", alternatives.length]));
+    if (topPriority) {
+      lines.push(
+        row([
+          "Rekomendasi Prioritas Utama",
+          `${topPriority.code} - ${topPriority.name} (Ci = ${topPriority.preferenceScore.toFixed(4)}, Rank ${topPriority.rank})`,
+        ])
+      );
+    }
+    lines.push("");
+
+    // BAGIAN 1: PEMBOBOTAN RANK SUM
+    lines.push(row(["BAGIAN 1: PEMBOBOTAN KRITERIA (METODE RANK SUM)"]));
+    lines.push(
+      row([
+        "Kode",
+        "Kriteria",
+        "Atribut",
+        "Rank (rj)",
+        "n + 1 - rj",
+        "2 * (n + 1 - rj)",
+        "Penyebut n(n+1)",
+        "Bobot (Wj)",
+        "Bobot (%)",
+      ])
+    );
+    for (const c of dssResult.rankSum.items) {
+      lines.push(
+        row([
+          c.code,
+          c.name,
+          c.attribute,
+          c.rankOrder,
+          c.reverseRank,
+          c.numerator,
+          c.denominator,
+          c.weight.toFixed(6),
+          `${c.weightPercent.toFixed(2)}%`,
+        ])
+      );
+    }
+    lines.push(
+      row([
+        "Total",
+        "",
+        "",
+        "",
+        dssResult.rankSum.totalReverseRank,
+        dssResult.rankSum.totalNumerator,
+        dssResult.rankSum.denominator,
+        dssResult.rankSum.totalWeight.toFixed(6),
+        "100.00%",
+      ])
+    );
+    lines.push("");
+
+    // BAGIAN 2: LANGKAH 1 - MATRIKS KEPUTUSAN (X)
+    lines.push(row(["BAGIAN 2: LANGKAH 1 - MATRIKS KEPUTUSAN (X)"]));
+    lines.push(
+      row([
+        "Kode",
+        "Alternatif",
+        ...criteria.map((c) => `${c.code} (${c.name} - ${c.attribute})`),
+      ])
+    );
+    for (const alt of alternatives) {
+      lines.push(
+        row([
+          alt.code,
+          alt.name,
+          ...criteria.map((c) => decisionMatrix[alt.id]?.[c.id] ?? 0),
+        ])
+      );
+    }
+    lines.push(
+      row([
+        "Pembagi",
+        "sqrt(sum(x^2))",
+        ...criteria.map((c) => (divisors[c.id] ?? 0).toFixed(6)),
+      ])
+    );
+    lines.push("");
+
+    // BAGIAN 3: LANGKAH 2 - MATRIKS TERNORMALISASI (R)
+    lines.push(row(["BAGIAN 3: LANGKAH 2 - MATRIKS TERNORMALISASI (R)"]));
+    lines.push(
+      row(["Kode", "Alternatif", ...criteria.map((c) => c.code)])
+    );
+    for (const alt of alternatives) {
+      lines.push(
+        row([
+          alt.code,
+          alt.name,
+          ...criteria.map((c) =>
+            (normalizedMatrix[alt.id]?.[c.id] ?? 0).toFixed(6)
+          ),
+        ])
+      );
+    }
+    lines.push("");
+
+    // BAGIAN 4: LANGKAH 3 - MATRIKS TERBOBOT (Y) & SOLUSI IDEAL (A+, A-)
+    lines.push(
+      row(["BAGIAN 4: LANGKAH 3 - MATRIKS TERBOBOT (Y = W * R) & SOLUSI IDEAL"])
+    );
+    lines.push(
+      row([
+        "Kode",
+        "Alternatif",
+        ...criteria.map((c) => `${c.code} (W=${c.weight.toFixed(3)})`),
+      ])
+    );
+    for (const alt of alternatives) {
+      lines.push(
+        row([
+          alt.code,
+          alt.name,
+          ...criteria.map((c) =>
+            (weightedMatrix[alt.id]?.[c.id] ?? 0).toFixed(6)
+          ),
+        ])
+      );
+    }
+    lines.push(
+      row([
+        "A+",
+        "Solusi Ideal Positif",
+        ...idealSolutions.map((ideal) => ideal.positive.toFixed(6)),
+      ])
+    );
+    lines.push(
+      row([
+        "A-",
+        "Solusi Ideal Negatif",
+        ...idealSolutions.map((ideal) => ideal.negative.toFixed(6)),
+      ])
+    );
+    lines.push("");
+
+    // BAGIAN 5: LANGKAH 4 - JARAK IDEAL & HASIL RANKING AKHIR
+    lines.push(
+      row(["BAGIAN 5: LANGKAH 4 - JARAK IDEAL & HASIL RANKING AKHIR (TOPSIS)"])
+    );
+    lines.push(
+      row([
+        "Prioritas",
+        "Peringkat (Rank)",
+        "Kode",
+        "Alternatif",
+        "Jarak Ideal Positif (D+)",
+        "Jarak Ideal Negatif (D-)",
+        "Ci = D- / (D+ + D-)",
+        "Performa (%)",
+        "Status Prioritas",
+      ])
+    );
+    for (const r of rankings) {
+      lines.push(
+        row([
+          r.priorityOrder,
+          r.rank,
+          r.code,
+          r.name,
+          r.distancePositive.toFixed(6),
+          r.distanceNegative.toFixed(6),
+          r.preferenceScore.toFixed(6),
+          `${Math.round(r.preferenceScore * 100)}%`,
+          r.statusLabel,
+        ])
+      );
+    }
+
+    // Tambahkan BOM UTF-8 (\uFEFF) agar terbuka rapi di Microsoft Excel
+    const csv = "\uFEFF" + lines.join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
+    const slug = (analysisTitle || "aqrank-hasil-topsis")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aqrank-hasil-topsis.csv`;
+    a.download = `laporan-dss-${slug || "aqrank"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -270,6 +449,40 @@ export default function HasilRankingPage() {
               </p>
             </div>
 
+            {/* Ringkasan Kriteria yang Digunakan agar user langsung tahu arti C1, C2, dst. */}
+            <div className="rounded-xl bg-[#FAFBF9] border border-[#E3E8E4] p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#738078]">
+                KRITERIA YANG DIGUNAKAN ({criteria.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {criteria.map((c) => (
+                  <div
+                    key={c.id}
+                    className="inline-flex items-center gap-2 rounded-lg bg-white border border-[#DCE2DC] px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-mono font-bold text-[#174F3B]">
+                      {c.code}
+                    </span>
+                    <span className="font-semibold text-[#14211B]">
+                      {c.name}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        c.attribute === "benefit"
+                          ? "bg-[#E5F0E8] text-[#174F3B]"
+                          : "bg-amber-100 text-[#A3652B]"
+                      }`}
+                    >
+                      {c.attribute === "benefit" ? "Benefit" : "Cost"}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#5F7168]">
+                      {c.weightPercent.toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Stepper 4 Langkah */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
@@ -320,11 +533,16 @@ export default function HasilRankingPage() {
                     <tr className="bg-[#FAFBF9] border-b border-[#E3E8E4] text-xs text-[#5F7168]">
                       <th className="py-3 px-4 font-bold">Alternatif</th>
                       {criteria.map((c) => (
-                        <th key={c.id} className="py-3 px-4 font-mono">
-                          {c.code}{" "}
-                          <span className="font-sans font-normal text-[#738078]">
-                            ({c.attribute})
-                          </span>
+                        <th key={c.id} className="py-3 px-4">
+                          <div className="font-mono font-bold text-[#174F3B]">
+                            {c.code}{" "}
+                            <span className="font-sans font-normal text-[#738078]">
+                              ({c.attribute})
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-medium text-[#14211B] truncate max-w-[140px]">
+                            {c.name}
+                          </div>
                         </th>
                       ))}
                     </tr>
@@ -373,6 +591,9 @@ export default function HasilRankingPage() {
                           <div className="font-mono font-bold text-[#174F3B]">
                             {c.code}
                           </div>
+                          <div className="text-[11px] font-medium text-[#14211B] truncate max-w-[140px]">
+                            {c.name}
+                          </div>
                           <div className="text-[11px] font-normal text-[#738078]">
                             Bobot {c.weightPercent.toFixed(1)}%
                           </div>
@@ -405,8 +626,16 @@ export default function HasilRankingPage() {
                         Matriks Terbobot (Y = W × R)
                       </th>
                       {criteria.map((c) => (
-                        <th key={c.id} className="py-3 px-4 font-mono">
-                          {c.code} ({c.weight.toFixed(3)})
+                        <th key={c.id} className="py-3 px-4">
+                          <div className="font-mono font-bold text-[#174F3B]">
+                            {c.code}{" "}
+                            <span className="font-normal text-[#738078]">
+                              ({c.weight.toFixed(3)})
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-medium text-[#14211B] truncate max-w-[140px]">
+                            {c.name}
+                          </div>
                         </th>
                       ))}
                     </tr>

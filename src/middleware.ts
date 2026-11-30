@@ -1,6 +1,28 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
-export function middleware() {
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/input-data",
+  "/bobot",
+  "/hasil",
+  "/riwayat",
+  "/akun",
+];
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  if (isProtected) {
+    const hasSession = Boolean(request.cookies.get("aqrank_session")?.value);
+    if (!hasSession) {
+      const loginUrl = new URL("/login", request.url);
+      return NextResponse.redirect(loginUrl);
+    }
+  }
+
   return NextResponse.next();
 }
 

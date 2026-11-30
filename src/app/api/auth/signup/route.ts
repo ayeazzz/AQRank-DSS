@@ -12,6 +12,9 @@ interface SignupBody {
   password?: string;
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SignupBody;
@@ -19,11 +22,25 @@ export async function POST(request: Request) {
     const email = body.email?.trim().toLowerCase() ?? "";
     const password = body.password ?? "";
 
-    if (!name || !email || password.length < 8) {
+    if (!name || !email || !password) {
+      return NextResponse.json(
+        { error: "Nama, email, dan kata sandi wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      return NextResponse.json(
+        { error: "Format email tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (!PASSWORD_REGEX.test(password)) {
       return NextResponse.json(
         {
           error:
-            "Nama, email, dan kata sandi (minimal 8 karakter) wajib diisi.",
+            "Kata sandi minimal 8 karakter dan harus mengandung kombinasi huruf dan angka.",
         },
         { status: 400 }
       );
@@ -49,10 +66,9 @@ export async function POST(request: Request) {
       .insert({
         name,
         email,
-        institution: "",
         password_hash: passwordHash,
       })
-      .select("user_id, name, email, institution, created_at")
+      .select("user_id, name, email, created_at, updated_at")
       .single();
 
     if (error || !created) {
@@ -69,8 +85,8 @@ export async function POST(request: Request) {
           userId: created.user_id,
           name: created.name,
           email: created.email,
-          institution: created.institution ?? "",
           createdAt: created.created_at,
+          lastLogin: created.updated_at,
         },
       },
       { status: 201 }

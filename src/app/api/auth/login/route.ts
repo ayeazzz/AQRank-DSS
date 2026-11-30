@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   createSessionToken,
+  getClearSessionCookieConfig,
   getSessionCookieConfig,
   hashPassword,
   verifyPassword,
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     const supabase = await createClient();
     const { data: user, error } = await supabase
       .from("users")
-      .select("user_id, name, email, institution, password_hash, created_at")
+      .select("user_id, name, email, password_hash, created_at")
       .eq("email", email)
       .maybeSingle();
 
@@ -37,10 +38,12 @@ export async function POST(request: Request) {
     }
 
     if (!user) {
-      return NextResponse.json(
+      const res = NextResponse.json(
         { error: "Email atau kata sandi salah." },
         { status: 401 }
       );
+      res.cookies.set(getClearSessionCookieConfig());
+      return res;
     }
 
     const isSeedDemo =
@@ -48,17 +51,29 @@ export async function POST(request: Request) {
       password === "password123";
 
     if (!isSeedDemo && !verifyPassword(password, user.password_hash)) {
-      return NextResponse.json(
+      const res = NextResponse.json(
         { error: "Email atau kata sandi salah." },
         { status: 401 }
       );
+      res.cookies.set(getClearSessionCookieConfig());
+      return res;
     }
 
-    // Upgrade password seed demo ke hash scrypt saat pertama kali login
+    const nowIso = new Date().toISOString();
+
+    // Upgrade password seed demo ke hash scrypt & simpan waktu login terakhir ke updated_at
     if (isSeedDemo) {
       await supabase
         .from("users")
-        .update({ password_hash: hashPassword(password) })
+        .update({
+          password_hash: hashPassword(password),
+          updated_at: nowIso,
+        })
+        .eq("user_id", user.user_id);
+    } else {
+      await supabase
+        .from("users")
+        .update({ updated_at: nowIso })
         .eq("user_id", user.user_id);
     }
 
@@ -68,8 +83,8 @@ export async function POST(request: Request) {
         userId: user.user_id,
         name: user.name,
         email: user.email,
-        institution: user.institution ?? "",
         createdAt: user.created_at,
+        lastLogin: nowIso,
       },
     });
     response.cookies.set(getSessionCookieConfig(token));

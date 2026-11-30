@@ -37,7 +37,7 @@ export async function GET() {
       status: "ok",
       database: "supabase-postgres",
       tables: [
-        "profiles",
+        "users",
         "calculations",
         "criteria",
         "alternatives",

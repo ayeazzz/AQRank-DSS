@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useDss } from "@/context/DssContext";
 import {
   BrandLogo,
@@ -34,9 +34,28 @@ const REPORT_NAV = [{ href: "/riwayat", label: "Riwayat", icon: HistoryIcon }];
 
 export function AppShell({ pageTitle, children }: AppShellProps) {
   const pathname = usePathname();
-  const { user, sidebarCollapsed, toggleSidebar } = useDss();
+  const router = useRouter();
+  const { user, sidebarCollapsed, toggleSidebar, clearWorkspace, updateUser } =
+    useDss();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  async function handleLogout() {
+    setDropdownOpen(false);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Tetap arahkan ke /login
+    }
+    clearWorkspace();
+    updateUser({
+      name: "Pengguna",
+      email: "",
+      joinedAt: "-",
+      lastLogin: "-",
+    });
+    router.replace("/login");
+  }
 
   const initials = user.name
     .split(" ")
@@ -296,14 +315,14 @@ export function AppShell({ pageTitle, children }: AppShellProps) {
                     <UserIcon className="w-4 h-4 text-[#5F7168]" />
                     <span>Kelola Akun</span>
                   </Link>
-                  <Link
-                    href="/login"
-                    onClick={() => setDropdownOpen(false)}
-                    className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#B42318] hover:bg-red-50"
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#B42318] hover:bg-red-50 cursor-pointer text-left"
                   >
                     <LogoutIcon className="w-4 h-4" />
                     <span>Keluar</span>
-                  </Link>
+                  </button>
                 </div>
               </>
             )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -22,10 +22,14 @@ export default function InputDataPage() {
   const {
     analysisTitle,
     setAnalysisTitle,
+    activeHistoryId,
+    activeDbCalculationId,
+    setActiveArchive,
     criteria,
     alternatives,
     matrix,
     dssResult,
+    history,
     addCriterion,
     updateCriterion,
     deleteCriterion,
@@ -43,11 +47,40 @@ export default function InputDataPage() {
 
   const [titleDraft, setTitleDraft] = useState(analysisTitle);
   const [titleSavedMsg, setTitleSavedMsg] = useState(false);
-  const [titleError, setTitleError] = useState(false);
+  const [titleErrorMsg, setTitleErrorMsg] = useState<string | null>(null);
+  const [matrixErrorMsg, setMatrixErrorMsg] = useState<string | null>(null);
+  const isDuplicateTitle = (candidate: string) => {
+    const normalized = candidate.trim().toLowerCase();
+    if (!normalized) return false;
+    return history.some(
+      (h) =>
+        h.id !== activeHistoryId &&
+        h.title.trim().toLowerCase() === normalized
+    );
+  };
+  const liveDuplicateTitle = isDuplicateTitle(titleDraft);
+  const isTitleSaved =
+    analysisTitle.trim().length > 0 &&
+    titleDraft.trim() === analysisTitle.trim() &&
+    !liveDuplicateTitle;
 
-  // Box "Isi nilai secara konsisten" & "Input Penilaian" hanya muncul setelah tombol
-  // "Simpan Kriteria dan Alternatif" diklik
+  // Box "Isi nilai secara konsisten" & "Input Penilaian" muncul setelah tombol
+  // "Simpan Kriteria dan Alternatif" diklik, atau otomatis terbuka saat melanjutkan Arsip
   const [penilaianUnlocked, setPenilaianUnlocked] = useState(false);
+
+  // Sinkronkan titleDraft ketika data dimuat dari Riwayat (Lanjutkan Input)
+  useEffect(() => {
+    setTitleDraft(analysisTitle);
+    setTitleErrorMsg(null);
+  }, [analysisTitle]);
+
+  // Saat melanjutkan Arsip dari Riwayat yang sudah punya kriteria & alternatif,
+  // langsung buka bagian Input Penilaian agar user bisa langsung melanjutkan input nilai
+  useEffect(() => {
+    if (activeHistoryId && criteria.length >= 1 && alternatives.length >= 2) {
+      setPenilaianUnlocked(true);
+    }
+  }, [activeHistoryId, criteria.length, alternatives.length]);
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
@@ -76,6 +109,7 @@ export default function InputDataPage() {
   const [savingMode, setSavingMode] = useState<"selesai" | "arsip" | null>(
     null
   );
+  const [archiveSuccessOpen, setArchiveSuccessOpen] = useState(false);
   const [dbFeedback, setDbFeedback] = useState<{
     type: "ok" | "info";
     text: string;
@@ -93,8 +127,10 @@ export default function InputDataPage() {
     0
   );
 
-  function focusTitleWithError() {
-    setTitleError(true);
+  function focusTitleWithError(
+    message = "Wajib isi judul analisis terlebih dahulu."
+  ) {
+    setTitleErrorMsg(message);
     const el = document.getElementById("analysis-title");
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -106,10 +142,16 @@ export default function InputDataPage() {
     e.preventDefault();
     const cleaned = titleDraft.trim();
     if (!cleaned) {
-      focusTitleWithError();
+      focusTitleWithError("Wajib isi judul analisis terlebih dahulu.");
       return;
     }
-    setTitleError(false);
+    if (isDuplicateTitle(cleaned)) {
+      focusTitleWithError(
+        "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."
+      );
+      return;
+    }
+    setTitleErrorMsg(null);
     setAnalysisTitle(cleaned);
     setTitleDraft(cleaned);
     setTitleSavedMsg(true);
@@ -119,10 +161,16 @@ export default function InputDataPage() {
   function handleCancelTitle() {
     setTitleDraft(analysisTitle);
     setTitleSavedMsg(false);
-    setTitleError(false);
+    setTitleErrorMsg(null);
   }
 
   function openAddCriterion() {
+    if (!isTitleSaved) {
+      focusTitleWithError(
+        "Wajib isi judul dan klik Simpan Judul terlebih dahulu sebelum menambah kriteria."
+      );
+      return;
+    }
     setEditingCrit(null);
     setCritForm({
       code: `C${criteria.length + 1}`,
@@ -166,6 +214,12 @@ export default function InputDataPage() {
   }
 
   function openAddAlternative() {
+    if (!isTitleSaved) {
+      focusTitleWithError(
+        "Wajib isi judul dan klik Simpan Judul terlebih dahulu sebelum menambah alternatif."
+      );
+      return;
+    }
     setEditingAlt(null);
     setAltForm({ code: `A${alternatives.length + 1}`, name: "" });
     setAltModalOpen(true);
@@ -206,16 +260,30 @@ export default function InputDataPage() {
 
   async function handleSave(status: "selesai" | "arsip") {
     const finalTitle = titleDraft.trim();
-    if (!finalTitle) {
-      focusTitleWithError();
+    if (!finalTitle || !isTitleSaved) {
+      focusTitleWithError(
+        liveDuplicateTitle
+          ? "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."
+          : "Wajib isi judul dan klik Simpan Judul terlebih dahulu."
+      );
       return;
     }
-    setTitleError(false);
+
+    if (status === "selesai" && filledCells < totalCells) {
+      setMatrixErrorMsg("Semua nilai penilaian wajib diisi terlebih dahulu.");
+      document
+        .getElementById("input-penilaian")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    setTitleErrorMsg(null);
+    setMatrixErrorMsg(null);
     setAnalysisTitle(finalTitle);
-    saveToHistory(status);
     setSavingMode(status);
     setDbFeedback(null);
 
+    let shouldRedirect = false;
     try {
       const res = await fetch("/api/calculations", {
         method: "POST",
@@ -223,6 +291,7 @@ export default function InputDataPage() {
         body: JSON.stringify({
           title: finalTitle,
           status,
+          replaceCalculationId: activeDbCalculationId ?? undefined,
           criteria,
           alternatives,
           matrix,
@@ -232,32 +301,47 @@ export default function InputDataPage() {
         calculationId?: number;
         error?: string;
       };
+      if (res.status === 409) {
+        focusTitleWithError(
+          json.error ??
+            "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."
+        );
+        return;
+      }
       if (res.ok) {
+        if (typeof json.calculationId === "number") {
+          setActiveArchive(json.calculationId);
+        }
+        saveToHistory(status);
         await refreshHistoryFromDb();
         setDbFeedback({
           type: "ok",
           text:
             status === "selesai"
-              ? `Perhitungan selesai disimpan ke Supabase (ID #${json.calculationId}).`
-              : `Data berhasil disimpan sebagai Arsip di Supabase (ID #${json.calculationId}).`,
+              ? "Perhitungan selesai disimpan."
+              : "Data berhasil disimpan sebagai Arsip.",
         });
+        if (status === "arsip") {
+          setArchiveSuccessOpen(true);
+        }
+        shouldRedirect = status === "selesai";
       } else {
         setDbFeedback({
           type: "info",
           text:
             res.status === 401
-              ? "Tersimpan di sesi lokal saja. Login dulu di /login agar tersimpan ke Supabase."
-              : `Tersimpan di sesi lokal (${json.error ?? "Supabase belum tersambung"}).`,
+              ? "Login dulu di /login agar perhitungan tersimpan ke database."
+              : json.error ?? "Gagal menyimpan data.",
         });
       }
     } catch {
       setDbFeedback({
         type: "info",
-        text: "Tersimpan di sesi lokal (endpoint database belum aktif).",
+        text: "Tidak dapat terhubung ke server.",
       });
     } finally {
       setSavingMode(null);
-      if (status === "selesai") {
+      if (shouldRedirect) {
         router.push("/hasil");
       }
     }
@@ -345,27 +429,28 @@ export default function InputDataPage() {
               >
                 Judul <span className="text-[#B42318]">*</span>
               </label>
-              <input
-                id="analysis-title"
-                type="text"
-                value={titleDraft}
-                onChange={(e) => {
-                  setTitleDraft(e.target.value);
-                  if (e.target.value.trim()) setTitleError(false);
-                }}
-                placeholder="Masukkan judul analisis..."
-                aria-invalid={titleError}
-                className={`w-full h-[44px] rounded-[10px] border px-3.5 text-sm text-[#14211B] focus:outline-none focus:ring-2 transition ${
-                  titleError
-                    ? "border-red-500 bg-red-50/40 ring-2 ring-red-500/20 focus:border-red-600 focus:ring-red-500/30"
-                    : "border-[#CFDAD3] bg-white focus:ring-[#21604A]/25 focus:border-[#21604A]"
-                }`}
-              />
-              {titleError && (
-                <p className="text-xs font-semibold text-[#B42318]">
-                  Wajib isi judul analisis terlebih dahulu.
-                </p>
-              )}
+                <input
+                  id="analysis-title"
+                  type="text"
+                  value={titleDraft}
+                  onChange={(e) => {
+                    setTitleDraft(e.target.value);
+                    if (e.target.value.trim()) setTitleErrorMsg(null);
+                  }}
+                  placeholder="Masukkan judul analisis..."
+                  aria-invalid={Boolean(titleErrorMsg || liveDuplicateTitle)}
+                  className={`w-full h-[44px] rounded-[10px] border px-3.5 text-sm text-[#14211B] focus:outline-none focus:ring-2 transition ${
+                    titleErrorMsg || liveDuplicateTitle
+                      ? "border-red-500 bg-red-50/40 ring-2 ring-red-500/20 focus:border-red-600 focus:ring-red-500/30"
+                      : "border-[#CFDAD3] bg-white focus:ring-[#21604A]/25 focus:border-[#21604A]"
+                  }`}
+                />
+                {(titleErrorMsg || liveDuplicateTitle) && (
+                  <p className="text-xs font-semibold text-[#B42318]">
+                    {titleErrorMsg ??
+                      "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."}
+                  </p>
+                )}
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
@@ -626,19 +711,42 @@ export default function InputDataPage() {
                 : `${criteria.length} kriteria dan ${alternatives.length} alternatif siap disimpan untuk membuka tabel penilaian.`}
             </p>
           </div>
-          <button
-            type="button"
-            disabled={criteria.length < 1 || alternatives.length < 2}
-            onClick={() => setPenilaianUnlocked(true)}
-            className="rounded-xl bg-[#14392B] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#174F3B] disabled:opacity-40 disabled:cursor-not-allowed transition shrink-0 cursor-pointer"
-          >
-            Simpan Kriteria dan Alternatif
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={
+                savingMode !== null ||
+                !isTitleSaved ||
+                (criteria.length === 0 && alternatives.length === 0)
+              }
+              onClick={() => handleSave("arsip")}
+              className="rounded-xl border border-[#CFDAD3] bg-white text-[#14211B] px-4 py-2.5 text-sm font-semibold hover:bg-[#F6F6F2] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+            >
+              {savingMode === "arsip" ? "Menyimpan..." : "Simpan sebagai Arsip"}
+            </button>
+            <button
+              type="button"
+              disabled={
+                !isTitleSaved || criteria.length < 1 || alternatives.length < 2
+              }
+              onClick={() => {
+                setPenilaianUnlocked(true);
+                setTimeout(() => {
+                  document
+                    .getElementById("input-penilaian")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 60);
+              }}
+              className="rounded-xl bg-[#14392B] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#174F3B] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+            >
+              Simpan Kriteria dan Alternatif
+            </button>
+          </div>
         </section>
 
         {/* Box "Isi nilai secara konsisten" + Matriks Penilaian — MUNCUL BERBARENGAN setelah Simpan Kriteria & Alternatif diklik */}
         {penilaianUnlocked && criteria.length >= 1 && alternatives.length >= 2 && (
-          <>
+          <div id="input-penilaian" className="space-y-6 scroll-mt-24">
             {/* Info Box: Isi nilai secara konsisten */}
             <section className="rounded-[9px] bg-[#F0F6F1] border border-[#DCE8DE] px-4 py-3.5 flex items-start sm:items-center gap-3">
               <svg
@@ -729,28 +837,47 @@ export default function InputDataPage() {
                             </span>
                           </div>
                         </td>
-                        {sortedCriteria.map((c) => (
-                          <td key={c.id} className="py-3 px-3">
-                            <input
-                              type="number"
-                              step="any"
-                              value={matrix[alt.id]?.[c.id] ?? 0}
-                              onChange={(e) =>
-                                setMatrixValue(
-                                  alt.id,
-                                  c.id,
-                                  parseFloat(e.target.value)
-                                )
-                              }
-                              className="w-full rounded-lg border border-[#CFDAD3] bg-white px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/30 focus:border-[#174F3B]"
-                            />
-                          </td>
-                        ))}
+                        {sortedCriteria.map((c) => {
+                          const cellVal = matrix[alt.id]?.[c.id] ?? 0;
+                          const isCellEmpty =
+                            Boolean(matrixErrorMsg) &&
+                            (!Number.isFinite(cellVal) || cellVal <= 0);
+                          return (
+                            <td key={c.id} className="py-3 px-3">
+                              <input
+                                type="number"
+                                step="any"
+                                value={cellVal === 0 ? "" : cellVal}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setMatrixValue(
+                                    alt.id,
+                                    c.id,
+                                    raw === "" ? 0 : parseFloat(raw)
+                                  );
+                                  setMatrixErrorMsg(null);
+                                }}
+                                className={`w-full rounded-lg border px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 transition ${
+                                  isCellEmpty
+                                    ? "border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-500/25"
+                                    : "border-[#CFDAD3] bg-white focus:ring-[#174F3B]/30 focus:border-[#174F3B]"
+                                }`}
+                              />
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              {matrixErrorMsg && (
+                <div className="mx-6 mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-[#B42318]">
+                  {matrixErrorMsg}
+                </div>
+              )}
 
               {dbFeedback && (
                 <div
@@ -796,7 +923,7 @@ export default function InputDataPage() {
                 </div>
               </div>
             </section>
-          </>
+          </div>
         )}
       </div>
 
@@ -971,6 +1098,49 @@ export default function InputDataPage() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
       />
+
+      {/* POP-UP BERHASIL DISIMPAN SEBAGAI ARSIP */}
+      <ContentModal
+        open={archiveSuccessOpen}
+        onClose={() => setArchiveSuccessOpen(false)}
+      >
+        <div className="rounded-2xl bg-white border border-[#E3E8E4] p-6 space-y-4 shadow-xl">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#174F3B]">
+              ARSIP TERSIMPAN
+            </p>
+            <h3 className="font-display text-lg font-bold text-[#14211B]">
+              Data berhasil disimpan sebagai Arsip
+            </h3>
+            <p className="text-sm text-[#5F7168] leading-relaxed">
+              Analisis <strong className="text-[#14211B]">{analysisTitle}</strong>{" "}
+              telah disimpan ke Riwayat dengan status Arsip. Anda bisa langsung
+              melanjutkan pengisian nilai di halaman ini atau membukanya nanti di
+              menu Riwayat.
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setArchiveSuccessOpen(false)}
+              className="rounded-xl border border-[#CFDAD3] bg-white px-4 py-2 text-sm font-semibold text-[#5F7168] hover:bg-[#F6F6F2] cursor-pointer"
+            >
+              Lanjut di Sini
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setArchiveSuccessOpen(false);
+                router.push("/riwayat");
+              }}
+              className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] transition cursor-pointer"
+            >
+              Lihat Riwayat
+            </button>
+          </div>
+        </div>
+      </ContentModal>
     </AppShell>
   );
 }
