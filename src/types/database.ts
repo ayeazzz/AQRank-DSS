@@ -1,15 +1,16 @@
-// Tipe data TypeScript yang disesuaikan dengan skema tabel di `airqual.sql`
+// Tipe data TypeScript yang disesuaikan dengan skema PostgreSQL di `supabase-schema.sql`
 
-export type CalculationStatus = "selesai" | "arsip";
+export type CalculationStatus = "draft" | "selesai" | "arsip";
 export type CriterionAttribute = "benefit" | "cost";
 
 export interface User {
   user_id: number;
   name: string;
   email: string;
+  institution: string;
   password_hash: string;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Calculation {
@@ -17,8 +18,8 @@ export interface Calculation {
   user_id: number;
   title: string;
   status: CalculationStatus;
-  created_at: Date;
-  updated_at: Date;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Criterion {
