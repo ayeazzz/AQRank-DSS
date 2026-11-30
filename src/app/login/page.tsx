@@ -4,15 +4,43 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/Icons";
+import { useDss } from "@/context/DssContext";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { refreshUserFromDb, refreshHistoryFromDb } = useDss();
   const [email, setEmail] = useState("dr.aditya@email.com");
   const [password, setPassword] = useState("password123");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    router.push("/dashboard");
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        if (res.status === 500) {
+          // Database belum tersambung: izinkan masuk dalam mode demo lokal
+          router.push("/dashboard");
+          return;
+        }
+        setErrorMsg(json.error ?? "Gagal masuk. Periksa email dan password.");
+        return;
+      }
+      await Promise.all([refreshUserFromDb(), refreshHistoryFromDb()]);
+      router.push("/dashboard");
+    } catch {
+      router.push("/dashboard");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -105,11 +133,18 @@ export default function LoginPage() {
             </label>
           </div>
 
+          {errorMsg && (
+            <p className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-[#B42318]">
+              {errorMsg}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full rounded-xl bg-[#14392B] text-white py-3 text-sm font-bold hover:bg-[#184B38] transition cursor-pointer"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#14392B] text-white py-3 text-sm font-bold hover:bg-[#184B38] transition cursor-pointer disabled:opacity-60"
           >
-            Masuk
+            {loading ? "Memproses..." : "Masuk"}
           </button>
 
           <p className="text-center text-xs text-[#5F7168]">

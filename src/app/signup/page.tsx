@@ -15,17 +15,46 @@ const STEPS = [
 
 export default function SignUpPage() {
   const router = useRouter();
-  const { updateUser } = useDss();
+  const { updateUser, refreshUserFromDb, refreshHistoryFromDb } = useDss();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (name.trim() && email.trim()) {
-      updateUser({ name: name.trim(), email: email.trim() });
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        if (res.status === 500) {
+          // Database belum tersambung: fallback ke mode demo lokal
+          if (name.trim() && email.trim()) {
+            updateUser({ name: name.trim(), email: email.trim() });
+          }
+          router.push("/dashboard");
+          return;
+        }
+        setErrorMsg(json.error ?? "Gagal mendaftarkan akun.");
+        return;
+      }
+      await Promise.all([refreshUserFromDb(), refreshHistoryFromDb()]);
+      router.push("/dashboard");
+    } catch {
+      if (name.trim() && email.trim()) {
+        updateUser({ name: name.trim(), email: email.trim() });
+      }
+      router.push("/dashboard");
+    } finally {
+      setLoading(false);
     }
-    router.push("/dashboard");
   }
 
   return (
@@ -136,11 +165,18 @@ export default function SignUpPage() {
             </div>
           </div>
 
+          {errorMsg && (
+            <p className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-[#B42318]">
+              {errorMsg}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full rounded-xl bg-[#14392B] text-white py-3 text-sm font-bold hover:bg-[#184B38] transition cursor-pointer"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#14392B] text-white py-3 text-sm font-bold hover:bg-[#184B38] transition cursor-pointer disabled:opacity-60"
           >
-            Daftar
+            {loading ? "Mendaftarkan..." : "Daftar"}
           </button>
 
           <p className="text-center text-xs text-[#5F7168]">
