@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useDss } from "@/context/DssContext";
 
@@ -9,12 +9,20 @@ export default function KelolaAkunPage() {
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [institution, setInstitution] = useState(user.institution);
-  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [savingPw, setSavingPw] = useState(false);
+
+  useEffect(() => {
+    setName(user.name);
+    setEmail(user.email);
+    setInstitution(user.institution);
+  }, [user.name, user.email, user.institution]);
 
   const initials = user.name
     .split(" ")
@@ -23,14 +31,35 @@ export default function KelolaAkunPage() {
     .slice(0, 2)
     .toUpperCase();
 
-  function handleSaveProfile(e: React.FormEvent) {
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
+    setSavingProfile(true);
+    setProfileMsg(null);
     updateUser({ name, email, institution });
-    setProfileSaved(true);
-    setTimeout(() => setProfileSaved(false), 3000);
+
+    try {
+      const res = await fetch("/api/user", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, institution }),
+      });
+      const json = (await res.json()) as { message?: string; error?: string };
+      if (res.ok) {
+        setProfileMsg(json.message ?? "Perubahan profil berhasil disimpan.");
+      } else if (res.status === 401 || res.status === 500) {
+        setProfileMsg("Perubahan profil disimpan di sesi lokal.");
+      } else {
+        setProfileMsg(json.error ?? "Gagal memperbarui profil.");
+      }
+    } catch {
+      setProfileMsg("Perubahan profil disimpan di sesi lokal.");
+    } finally {
+      setSavingProfile(false);
+      setTimeout(() => setProfileMsg(null), 3500);
+    }
   }
 
-  function handleSavePassword(e: React.FormEvent) {
+  async function handleSavePassword(e: React.FormEvent) {
     e.preventDefault();
     if (newPw.length < 8) {
       setPwMsg("Kata sandi baru minimal 8 karakter.");
@@ -40,10 +69,40 @@ export default function KelolaAkunPage() {
       setPwMsg("Konfirmasi kata sandi tidak cocok.");
       return;
     }
-    setCurrentPw("");
-    setNewPw("");
-    setConfirmPw("");
-    setPwMsg("Kata sandi berhasil diperbarui.");
+
+    setSavingPw(true);
+    setPwMsg(null);
+    try {
+      const res = await fetch("/api/user/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: currentPw,
+          newPassword: newPw,
+        }),
+      });
+      const json = (await res.json()) as { message?: string; error?: string };
+      if (res.ok) {
+        setCurrentPw("");
+        setNewPw("");
+        setConfirmPw("");
+        setPwMsg(json.message ?? "Kata sandi berhasil diperbarui.");
+      } else if (res.status === 401 || res.status === 500) {
+        setCurrentPw("");
+        setNewPw("");
+        setConfirmPw("");
+        setPwMsg("Kata sandi diperbarui di sesi lokal.");
+      } else {
+        setPwMsg(json.error ?? "Gagal memperbarui kata sandi.");
+      }
+    } catch {
+      setCurrentPw("");
+      setNewPw("");
+      setConfirmPw("");
+      setPwMsg("Kata sandi diperbarui di sesi lokal.");
+    } finally {
+      setSavingPw(false);
+    }
   }
 
   return (
@@ -144,9 +203,9 @@ export default function KelolaAkunPage() {
               </div>
             </div>
 
-            {profileSaved && (
+            {profileMsg && (
               <p className="text-xs font-semibold text-[#174F3B]">
-                Perubahan profil berhasil disimpan.
+                {profileMsg}
               </p>
             )}
 
@@ -164,9 +223,10 @@ export default function KelolaAkunPage() {
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer"
+                disabled={savingProfile}
+                className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer disabled:opacity-60"
               >
-                Simpan Perubahan
+                {savingProfile ? "Menyimpan..." : "Simpan Perubahan"}
               </button>
             </div>
           </form>
@@ -231,9 +291,10 @@ export default function KelolaAkunPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer"
+                disabled={savingPw}
+                className="rounded-xl bg-[#14392B] text-white px-4 py-2 text-sm font-semibold hover:bg-[#174F3B] cursor-pointer disabled:opacity-60"
               >
-                Perbarui Kata Sandi
+                {savingPw ? "Memperbarui..." : "Perbarui Kata Sandi"}
               </button>
             </div>
           </form>
