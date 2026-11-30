@@ -23,8 +23,8 @@ export default function RiwayatPage() {
     return matchQuery && matchStatus;
   });
 
-  function handleOpen(item: HistoryItem) {
-    loadFromHistory(item.id);
+  async function handleOpen(item: HistoryItem) {
+    await loadFromHistory(item.id);
     if (item.status === "arsip") {
       router.push("/input-data");
     } else {
@@ -75,7 +75,9 @@ export default function RiwayatPage() {
         <div className="space-y-3">
           {filtered.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[#E3E8E4] p-10 text-center text-sm text-[#738078]">
-              Tidak ada riwayat analisis yang cocok dengan pencarian Anda.
+              {history.length === 0
+                ? "Belum ada riwayat analisis di database."
+                : "Tidak ada riwayat analisis yang cocok dengan pencarian Anda."}
             </div>
           ) : (
             filtered.map((item) => (
@@ -161,9 +163,9 @@ export default function RiwayatPage() {
             : ""
         }
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteTarget) {
-            deleteHistory(deleteTarget.id);
+            await deleteHistory(deleteTarget.id);
             setDeleteTarget(null);
           }
         }}

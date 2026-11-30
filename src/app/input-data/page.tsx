@@ -36,6 +36,7 @@ export default function InputDataPage() {
     deleteAlternative,
     setMatrixValue,
     saveToHistory,
+    refreshHistoryFromDb,
     resetDemoData,
     clearWorkspace,
   } = useDss();
@@ -227,22 +228,26 @@ export default function InputDataPage() {
           matrix,
         }),
       });
-      const json = await res.json();
+      const json = (await res.json()) as {
+        calculationId?: number;
+        error?: string;
+      };
       if (res.ok) {
+        await refreshHistoryFromDb();
         setDbFeedback({
           type: "ok",
           text:
             status === "selesai"
-              ? `Perhitungan selesai disimpan ke database (ID #${json.calculationId}).`
-              : `Data berhasil disimpan sebagai Arsip (ID #${json.calculationId}).`,
+              ? `Perhitungan selesai disimpan ke Supabase (ID #${json.calculationId}).`
+              : `Data berhasil disimpan sebagai Arsip di Supabase (ID #${json.calculationId}).`,
         });
       } else {
         setDbFeedback({
           type: "info",
           text:
-            status === "selesai"
-              ? "Tersimpan di riwayat sesi lokal (MySQL belum tersambung)."
-              : "Disimpan sebagai Arsip di sesi lokal (MySQL belum tersambung).",
+            res.status === 401
+              ? "Tersimpan di sesi lokal saja. Login dulu di /login agar tersimpan ke Supabase."
+              : `Tersimpan di sesi lokal (${json.error ?? "Supabase belum tersambung"}).`,
         });
       }
     } catch {

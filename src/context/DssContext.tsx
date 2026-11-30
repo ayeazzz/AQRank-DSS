@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   runFullDss,
   type AlternativeInput,
@@ -19,6 +26,7 @@ export type HistoryStatus = "selesai" | "arsip";
 
 export interface HistoryItem {
   id: string;
+  dbCalculationId?: number;
   title: string;
   date: string;
   status: HistoryStatus;
@@ -78,8 +86,10 @@ interface DssContextValue {
 
   // Riwayat & Simpan
   saveToHistory: (status?: HistoryStatus) => HistoryItem;
-  loadFromHistory: (id: string) => void;
-  deleteHistory: (id: string) => void;
+  loadFromHistory: (id: string) => Promise<void>;
+  deleteHistory: (id: string) => Promise<void>;
+  refreshHistoryFromDb: () => Promise<void>;
+  refreshUserFromDb: () => Promise<void>;
   resetDemoData: () => void;
   clearWorkspace: () => void;
 }
@@ -143,48 +153,6 @@ const INITIAL_MATRIX: DecisionMatrix = {
   a5: { c1: 61, c2: 86, c3: 68, c4: 72, c5: 11 },
 };
 
-const INITIAL_HISTORY: HistoryItem[] = [
-  {
-    id: "hist-1",
-    title: "Analisis Prioritas Mitigasi Q2 — Jatinangor",
-    date: "18 Jun 2026",
-    status: "selesai",
-    alternativesCount: 5,
-    criteriaCount: 5,
-    topAlternative: "A4 · Hegarmanah",
-    topScore: 0.0,
-    criteria: INITIAL_CRITERIA,
-    alternatives: INITIAL_ALTERNATIVES,
-    matrix: INITIAL_MATRIX,
-  },
-  {
-    id: "hist-2",
-    title: "Evaluasi Program Udara Bersih Kawasan Kampus",
-    date: "02 Apr 2026",
-    status: "selesai",
-    alternativesCount: 4,
-    criteriaCount: 5,
-    topAlternative: "A2 · Cikeruh",
-    topScore: 0.942,
-    criteria: INITIAL_CRITERIA,
-    alternatives: INITIAL_ALTERNATIVES.slice(0, 4),
-    matrix: INITIAL_MATRIX,
-  },
-  {
-    id: "hist-3",
-    title: "Kajian Emisi Koridor Transportasi Utama",
-    date: "14 Feb 2026",
-    status: "arsip",
-    alternativesCount: 5,
-    criteriaCount: 4,
-    topAlternative: null,
-    topScore: null,
-    criteria: INITIAL_CRITERIA.slice(0, 4),
-    alternatives: INITIAL_ALTERNATIVES,
-    matrix: INITIAL_MATRIX,
-  },
-];
-
 const DssContext = createContext<DssContextValue | null>(null);
 
 export function DssProvider({ children }: { children: React.ReactNode }) {
@@ -192,7 +160,7 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
   const [criteria, setCriteria] = useState<CriterionInput[]>([]);
   const [alternatives, setAlternatives] = useState<AlternativeInput[]>([]);
   const [matrix, setMatrix] = useState<DecisionMatrix>({});
-  const [history, setHistory] = useState<HistoryItem[]>(INITIAL_HISTORY);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [user, setUser] = useState<UserProfile>({
     name: "Dr. Aditya",
@@ -207,6 +175,92 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
     () => runFullDss(criteria, alternatives, matrix),
     [criteria, alternatives, matrix]
   );
+
+  const refreshUserFromDb = useCallback(async () => {
+    try {
+      const res = await fetch("/api/user");
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        user?: {
+          name: string;
+          email: string;
+          institution?: string;
+          createdAt?: string;
+        };
+      };
+      if (json.user) {
+        const joinedAt = json.user.createdAt
+          ? new Date(json.user.createdAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          : undefined;
+        setUser((prev) => ({
+          ...prev,
+          name: json.user!.name,
+          email: json.user!.email,
+          ...(json.user!.institution !== undefined
+            ? { institution: json.user!.institution }
+            : {}),
+          ...(joinedAt ? { joinedAt } : {}),
+        }));
+      }
+    } catch {
+      // Tetap gunakan profil sesi lokal jika endpoint belum aktif
+    }
+  }, []);
+
+  const refreshHistoryFromDb = useCallback(async () => {
+    try {
+      const res = await fetch("/api/calculations");
+      if (!res.ok) {
+        if (res.status === 401) setHistory([]);
+        return;
+      }
+      const json = (await res.json()) as {
+        data?: Array<{
+          calculation_id: number;
+          title: string;
+          status: HistoryStatus;
+          created_at: string;
+          alternatives_count: number;
+          criteria_count: number;
+          top_alternative_name: string | null;
+          top_score: number | null;
+        }>;
+      };
+      if (!Array.isArray(json.data)) return;
+
+      const mapped: HistoryItem[] = json.data.map((row) => ({
+        id: `db-${row.calculation_id}`,
+        dbCalculationId: row.calculation_id,
+        title: row.title,
+        date: new Date(row.created_at).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        status: row.status === "arsip" ? "arsip" : "selesai",
+        alternativesCount: Number(row.alternatives_count ?? 0),
+        criteriaCount: Number(row.criteria_count ?? 0),
+        topAlternative: row.top_alternative_name,
+        topScore: row.top_score !== null ? Number(row.top_score) : null,
+        criteria: [],
+        alternatives: [],
+        matrix: {},
+      }));
+
+      setHistory(mapped);
+    } catch {
+      // Fallback ke data demo lokal jika MySQL belum terhubung
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshUserFromDb();
+    void refreshHistoryFromDb();
+  }, [refreshUserFromDb, refreshHistoryFromDb]);
 
   const toggleSidebar = () => setSidebarCollapsed((v) => !v);
 
@@ -351,16 +405,64 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
     return item;
   };
 
-  const loadFromHistory = (id: string) => {
+  const loadFromHistory = async (id: string) => {
     const found = history.find((h) => h.id === id);
     if (!found) return;
+
+    if (found.dbCalculationId && found.criteria.length === 0) {
+      try {
+        const res = await fetch(`/api/calculations/${found.dbCalculationId}`);
+        if (res.ok) {
+          const json = (await res.json()) as {
+            data?: {
+              title: string;
+              criteria: CriterionInput[];
+              alternatives: AlternativeInput[];
+              matrix: DecisionMatrix;
+            };
+          };
+          if (json.data) {
+            setAnalysisTitle(json.data.title);
+            setCriteria(structuredClone(json.data.criteria));
+            setAlternatives(structuredClone(json.data.alternatives));
+            setMatrix(structuredClone(json.data.matrix));
+            setHistory((prev) =>
+              prev.map((item) =>
+                item.id === id
+                  ? {
+                      ...item,
+                      criteria: json.data!.criteria,
+                      alternatives: json.data!.alternatives,
+                      matrix: json.data!.matrix,
+                    }
+                  : item
+              )
+            );
+            return;
+          }
+        }
+      } catch {
+        // Abaikan jika gagal fetch detail
+      }
+    }
+
     setAnalysisTitle(found.title);
     setCriteria(structuredClone(found.criteria));
     setAlternatives(structuredClone(found.alternatives));
     setMatrix(structuredClone(found.matrix));
   };
 
-  const deleteHistory = (id: string) => {
+  const deleteHistory = async (id: string) => {
+    const found = history.find((h) => h.id === id);
+    if (found?.dbCalculationId) {
+      try {
+        await fetch(`/api/calculations/${found.dbCalculationId}`, {
+          method: "DELETE",
+        });
+      } catch {
+        // Tetap hapus dari state lokal jika offline
+      }
+    }
     setHistory((prev) => prev.filter((h) => h.id !== id));
   };
 
@@ -409,6 +511,8 @@ export function DssProvider({ children }: { children: React.ReactNode }) {
         saveToHistory,
         loadFromHistory,
         deleteHistory,
+        refreshHistoryFromDb,
+        refreshUserFromDb,
         resetDemoData,
         clearWorkspace,
       }}
