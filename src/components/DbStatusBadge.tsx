@@ -59,7 +59,7 @@ export function DbStatusBadge() {
 
       {result && result.status === "error" && (
         <div className="rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-sm text-red-800 dark:text-red-300">
-          <p className="font-medium">Gagal terhubung ke MySQL/MariaDB</p>
+          <p className="font-medium">Gagal terhubung ke Supabase</p>
           <p className="text-xs mt-1 font-mono">{result.message}</p>
         </div>
       )}
