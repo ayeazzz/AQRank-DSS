@@ -39,7 +39,6 @@ export default function InputDataPage() {
     updateAlternative,
     deleteAlternative,
     setMatrixValue,
-    saveToHistory,
     refreshHistoryFromDb,
     resetDemoData,
     clearWorkspace,
@@ -49,6 +48,15 @@ export default function InputDataPage() {
   const [titleSavedMsg, setTitleSavedMsg] = useState(false);
   const [titleErrorMsg, setTitleErrorMsg] = useState<string | null>(null);
   const [matrixErrorMsg, setMatrixErrorMsg] = useState<string | null>(null);
+  const [savingMode, setSavingMode] = useState<"selesai" | "arsip" | null>(
+    null
+  );
+  const [archiveSuccessOpen, setArchiveSuccessOpen] = useState(false);
+  const [dbFeedback, setDbFeedback] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(null);
+
   const isDuplicateTitle = (candidate: string) => {
     const normalized = candidate.trim().toLowerCase();
     if (!normalized) return false;
@@ -58,7 +66,8 @@ export default function InputDataPage() {
         h.title.trim().toLowerCase() === normalized
     );
   };
-  const liveDuplicateTitle = isDuplicateTitle(titleDraft);
+  const liveDuplicateTitle =
+    savingMode === null && isDuplicateTitle(titleDraft);
   const isTitleSaved =
     analysisTitle.trim().length > 0 &&
     titleDraft.trim() === analysisTitle.trim() &&
@@ -106,14 +115,7 @@ export default function InputDataPage() {
     | null
   >(null);
 
-  const [savingMode, setSavingMode] = useState<"selesai" | "arsip" | null>(
-    null
-  );
-  const [archiveSuccessOpen, setArchiveSuccessOpen] = useState(false);
-  const [dbFeedback, setDbFeedback] = useState<{
-    type: "ok" | "info";
-    text: string;
-  } | null>(null);
+  const MAX_MATRIX_VALUE = 99_999_999;
 
   const sortedCriteria = dssResult.rankSum.items;
   const totalCells = alternatives.length * criteria.length;
@@ -125,6 +127,12 @@ export default function InputDataPage() {
         return typeof v === "number" && v > 0;
       }).length,
     0
+  );
+  const hasOverflowCell = alternatives.some((alt) =>
+    criteria.some((c) => {
+      const v = matrix[alt.id]?.[c.id] ?? 0;
+      return Math.abs(v) > MAX_MATRIX_VALUE;
+    })
   );
 
   function focusTitleWithError(
@@ -269,6 +277,16 @@ export default function InputDataPage() {
       return;
     }
 
+    if (hasOverflowCell) {
+      setMatrixErrorMsg(
+        "Nilai penilaian melebihi batas maksimum (maksimal 99.999.999)."
+      );
+      document
+        .getElementById("input-penilaian")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
     if (status === "selesai" && filledCells < totalCells) {
       setMatrixErrorMsg("Semua nilai penilaian wajib diisi terlebih dahulu.");
       document
@@ -309,11 +327,10 @@ export default function InputDataPage() {
         return;
       }
       if (res.ok) {
+        await refreshHistoryFromDb();
         if (typeof json.calculationId === "number") {
           setActiveArchive(json.calculationId);
         }
-        saveToHistory(status);
-        await refreshHistoryFromDb();
         setDbFeedback({
           type: "ok",
           text:
@@ -326,17 +343,21 @@ export default function InputDataPage() {
         }
         shouldRedirect = status === "selesai";
       } else {
+        const rawErr = json.error ?? "Gagal menyimpan data.";
+        const friendlyErr = rawErr.toLowerCase().includes("numeric field overflow")
+          ? "Nilai penilaian melebihi batas maksimum yang diizinkan (maksimal 99.999.999)."
+          : rawErr;
         setDbFeedback({
-          type: "info",
+          type: "error",
           text:
             res.status === 401
-              ? "Login dulu di /login agar perhitungan tersimpan ke database."
-              : json.error ?? "Gagal menyimpan data.",
+              ? "Sesi login berakhir. Silakan login kembali di /login."
+              : friendlyErr,
         });
       }
     } catch {
       setDbFeedback({
-        type: "info",
+        type: "error",
         text: "Tidak dapat terhubung ke server.",
       });
     } finally {
@@ -379,16 +400,51 @@ export default function InputDataPage() {
                   clearWorkspace();
                   setTitleDraft("");
                   setPenilaianUnlocked(false);
+                  setMatrixErrorMsg(null);
+                  setDbFeedback(null);
                 }}
-                className="rounded-xl border border-[#CFDAD3] bg-white px-4 py-2 text-xs font-bold text-[#5F7168] hover:bg-[#FAFBF9] transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#14392B] text-white px-4 py-2.5 text-xs font-bold hover:bg-[#174F3B] shadow-xs transition cursor-pointer"
               >
-                Analisis Baru (Kosongkan)
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="w-4 h-4 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <polyline
+                    points="14 2 14 8 20 8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <line
+                    x1="12"
+                    y1="11"
+                    x2="12"
+                    y2="17"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="9"
+                    y1="14"
+                    x2="15"
+                    y2="14"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>Analisis Baru</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Banner Informasi: URUTAN KRITERIA MENENTUKAN BOBOT PRIORITAS (persis mockup) */}
+        {/* Banner Informasi: Urutan Kriteria */}
         <section className="rounded-xl bg-[#E5F0E8] border border-[#DCE9DF] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#174F3B]">
@@ -701,7 +757,7 @@ export default function InputDataPage() {
         <section className="rounded-2xl bg-white border border-[#E3E8E4] px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
             <p className="text-sm font-bold text-[#14211B]">
-              Simpan Kriteria dan Alternatif
+              Simpan Kriteria &amp; Alternatif
             </p>
             <p className="text-xs text-[#5F7168]">
               {criteria.length < 1 || alternatives.length < 2
@@ -739,7 +795,7 @@ export default function InputDataPage() {
               }}
               className="rounded-xl bg-[#14392B] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#174F3B] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
             >
-              Simpan Kriteria dan Alternatif
+              Simpan Kriteria &amp; Alternatif
             </button>
           </div>
         </section>
@@ -839,14 +895,19 @@ export default function InputDataPage() {
                         </td>
                         {sortedCriteria.map((c) => {
                           const cellVal = matrix[alt.id]?.[c.id] ?? 0;
+                          const isOverflow =
+                            Math.abs(cellVal) > MAX_MATRIX_VALUE;
                           const isCellEmpty =
                             Boolean(matrixErrorMsg) &&
                             (!Number.isFinite(cellVal) || cellVal <= 0);
+                          const hasCellError = isOverflow || isCellEmpty;
                           return (
                             <td key={c.id} className="py-3 px-3">
                               <input
                                 type="number"
                                 step="any"
+                                max={MAX_MATRIX_VALUE}
+                                min={0}
                                 value={cellVal === 0 ? "" : cellVal}
                                 placeholder="0"
                                 onChange={(e) => {
@@ -857,13 +918,19 @@ export default function InputDataPage() {
                                     raw === "" ? 0 : parseFloat(raw)
                                   );
                                   setMatrixErrorMsg(null);
+                                  setDbFeedback(null);
                                 }}
                                 className={`w-full rounded-lg border px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 transition ${
-                                  isCellEmpty
-                                    ? "border-red-500 bg-red-50/40 focus:border-red-600 focus:ring-red-500/25"
+                                  hasCellError
+                                    ? "border-red-500 bg-red-50/60 text-[#B42318] focus:border-red-600 focus:ring-red-500/25"
                                     : "border-[#CFDAD3] bg-white focus:ring-[#174F3B]/30 focus:border-[#174F3B]"
                                 }`}
                               />
+                              {isOverflow && (
+                                <p className="text-[10px] font-semibold text-[#B42318] mt-1">
+                                  Maks. 99.999.999
+                                </p>
+                              )}
                             </td>
                           );
                         })}
@@ -873,21 +940,49 @@ export default function InputDataPage() {
                 </table>
               </div>
 
-              {matrixErrorMsg && (
-                <div className="mx-6 mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-[#B42318]">
-                  {matrixErrorMsg}
+              {(matrixErrorMsg || hasOverflowCell) && (
+                <div className="mx-6 mt-4 rounded-xl bg-red-50 border border-red-300 px-4 py-3 text-xs font-semibold text-[#B42318] flex items-center gap-2.5">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    className="w-4 h-4 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v4M12 16h.01" strokeLinecap="round" />
+                  </svg>
+                  <span>
+                    {hasOverflowCell
+                      ? "Nilai penilaian melebihi batas maksimum (maksimal 99.999.999)."
+                      : matrixErrorMsg}
+                  </span>
                 </div>
               )}
 
               {dbFeedback && (
                 <div
-                  className={`mx-6 mt-4 rounded-xl px-4 py-2.5 text-xs font-medium ${
+                  className={`mx-6 mt-4 rounded-xl px-4 py-3 text-xs font-semibold flex items-center gap-2.5 ${
                     dbFeedback.type === "ok"
-                      ? "bg-[#E5F0E8] text-[#174F3B]"
-                      : "bg-[#F6F6F2] text-[#5F7168] border border-[#E3E8E4]"
+                      ? "bg-[#E5F0E8] border border-[#DCE8DE] text-[#174F3B]"
+                      : "bg-red-50 border border-red-300 text-[#B42318]"
                   }`}
                 >
-                  {dbFeedback.text}
+                  {dbFeedback.type === "error" && (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      className="w-4 h-4 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 8v4M12 16h.01" strokeLinecap="round" />
+                    </svg>
+                  )}
+                  <span>{dbFeedback.text}</span>
                 </div>
               )}
 
@@ -918,7 +1013,7 @@ export default function InputDataPage() {
                   >
                     {savingMode === "selesai"
                       ? "Menghitung..."
-                      : "Hitung Ranking (TOPSIS) & Simpan"}
+                      : "Hitung Ranking & Simpan"}
                   </button>
                 </div>
               </div>

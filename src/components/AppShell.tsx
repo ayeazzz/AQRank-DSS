@@ -220,21 +220,7 @@ export function AppShell({ pageTitle, children }: AppShellProps) {
         {/* Footer Info */}
         <div className="p-3.5 border-t border-white/10">
           {!sidebarCollapsed ? (
-            <div className="space-y-2.5">
-              <div className="rounded-xl bg-[#14392B] p-3 border border-white/10">
-                <p className="text-xs font-semibold text-white">
-                  Metode DSS Aktif
-                </p>
-                <p className="text-[11px] text-[#C9DCCF] mt-0.5 leading-relaxed">
-                  Pembobotan <span className="text-white font-semibold">Rank Sum</span>{" "}
-                  &amp; Perankingan{" "}
-                  <span className="text-white font-semibold">TOPSIS</span>
-                </p>
-              </div>
-              <p className="text-[11px] text-[#83A296] px-1">
-                AQ-Rank DSS v2.4.0
-              </p>
-            </div>
+            <p className="text-[11px] text-[#83A296] px-1">AQ-Rank DSS</p>
           ) : (
             <button
               type="button"

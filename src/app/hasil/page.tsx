@@ -68,6 +68,9 @@ export default function HasilRankingPage() {
     const row = (cols: (string | number)[]) => cols.map(esc).join(",");
 
     const lines: string[] = [];
+    // Instruksi resmi Excel agar kolom otomatis terpisah rapi di semua regional setting (Indonesia & US)
+    lines.push("sep=,");
+
     const exportedAt = new Date().toLocaleString("id-ID", {
       day: "2-digit",
       month: "short",
@@ -253,8 +256,8 @@ export default function HasilRankingPage() {
       );
     }
 
-    // Tambahkan BOM UTF-8 (\uFEFF) agar terbuka rapi di Microsoft Excel
-    const csv = "\uFEFF" + lines.join("\n");
+    // Tambahkan BOM UTF-8 (\uFEFF) dan CRLF (\r\n) standar RFC 4180 agar terbuka rapi di Microsoft Excel
+    const csv = "\uFEFF" + lines.join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const slug = (analysisTitle || "aqrank-hasil-topsis")

@@ -152,6 +152,22 @@ export async function POST(request: Request) {
     const status: "selesai" | "arsip" =
       body.status === "arsip" ? "arsip" : "selesai";
 
+    // Validasi batas maksimum sesuai kolom numeric(12,4) PostgreSQL (maks 99.999.999,9999)
+    const MAX_NUMERIC_VALUE = 99_999_999;
+    for (const altRow of Object.values(body.matrix ?? {})) {
+      for (const val of Object.values(altRow ?? {})) {
+        if (typeof val === "number" && Math.abs(val) > MAX_NUMERIC_VALUE) {
+          return NextResponse.json(
+            {
+              error:
+                "Nilai penilaian melebihi batas maksimum yang diizinkan (maksimal 99.999.999).",
+            },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const dssResult = runFullDss(
       body.criteria ?? [],
       body.alternatives ?? [],
