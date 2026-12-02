@@ -17,8 +17,12 @@ export async function GET(_request: Request, context: RouteContext) {
   }
 
   try {
-    const supabase = await createClient();
     const sessionUserId = await getSessionUserId();
+    if (sessionUserId === null) {
+      return NextResponse.json({ error: "Belum login" }, { status: 401 });
+    }
+
+    const supabase = await createClient();
 
     const { data: calculation, error: calcErr } = await supabase
       .from("calculations")
@@ -33,10 +37,7 @@ export async function GET(_request: Request, context: RouteContext) {
       );
     }
 
-    if (
-      sessionUserId !== null &&
-      Number(calculation.user_id) !== sessionUserId
-    ) {
+    if (Number(calculation.user_id) !== sessionUserId) {
       return NextResponse.json(
         { error: "Anda tidak memiliki akses ke perhitungan ini" },
         { status: 403 }
@@ -126,25 +127,24 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   try {
-    const supabase = await createClient();
     const sessionUserId = await getSessionUserId();
-
-    let query = supabase
-      .from("calculations")
-      .delete()
-      .eq("calculation_id", calculationId);
-
-    if (sessionUserId !== null) {
-      query = query.eq("user_id", sessionUserId);
+    if (sessionUserId === null) {
+      return NextResponse.json({ error: "Belum login" }, { status: 401 });
     }
 
-    const { error } = await query;
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("calculations")
+      .delete()
+      .eq("calculation_id", calculationId)
+      .eq("user_id", sessionUserId);
+
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     return NextResponse.json({
-      message: "Perhitungan berhasil dihapus dari Supabase",
+      message: "Perhitungan berhasil dihapus",
       calculationId,
     });
   } catch (error) {

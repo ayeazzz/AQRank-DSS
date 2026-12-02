@@ -11,6 +11,7 @@ export default function LoginPage() {
   const { refreshUserFromDb, refreshHistoryFromDb } = useDss();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -23,7 +24,7 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, rememberMe }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -177,10 +178,11 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#5F7168]">
+            <label className="flex items-center gap-2 text-xs text-[#5F7168] cursor-pointer">
               <input
                 type="checkbox"
-                defaultChecked
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
                 className="rounded border-[#CFD8D2] accent-[#14392B]"
               />
               <span>Remember me</span>

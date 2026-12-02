@@ -3,19 +3,19 @@
 **AQ-Rank** adalah aplikasi web berbasis **Decision Support System (DSS)** untuk membantu menganalisis kualitas udara dan menentukan urutan prioritas wilayah penanganan pencemaran udara secara objektif berbasis data.
 
 Aplikasi ini menggabungkan dua metode utama:
-- **Rank Sum (RS)** — menghitung bobot prioritas kriteria secara otomatis berdasarkan urutan tingkat kepentingan kriteria:
+- **Rank Sum (RS)**: menghitung bobot prioritas kriteria secara otomatis berdasarkan urutan tingkat kepentingan kriteria:
   $$W_j = \frac{2(n + 1 - r_j)}{n(n + 1)}$$
-- **TOPSIS** *(Technique for Order of Preference by Similarity to Ideal Solution)* — menormalisasi matriks keputusan, melakukan pembobotan, menghitung solusi ideal positif ($A^+$) & negatif ($A^-$), jarak ($D^+, D^-$), serta nilai kedekatan relatif ($C_i = \frac{D^-}{D^+ + D^-}$). Wilayah dengan nilai $C_i$ terendah menjadi **Prioritas Utama** mitigasi.
+- **TOPSIS** *(Technique for Order of Preference by Similarity to Ideal Solution)*: menormalisasi matriks keputusan, melakukan pembobotan, menghitung solusi ideal positif ($A^+$) & negatif ($A^-$), jarak ($D^+, D^-$), serta nilai kedekatan relatif ($C_i = \frac{D^-}{D^+ + D^-}$). Wilayah dengan nilai $C_i$ terendah menjadi **Prioritas Utama** mitigasi.
 
 ---
 
 ## Fitur Utama
 
 - **Autentikasi & Akun Pengguna:** Daftar (`/signup`), Masuk (`/login`), proteksi halaman, kelola profil, serta ubah kata sandi dengan validasi real-time.
-- **Input Data Terstruktur (`/input-data`):** Judul analisis anti-duplikat per user, CRUD kriteria & alternatif, drag-and-drop urutan prioritas kriteria (otomatis memperbarui `C1, C2, ...` dan bobot), simpan sebagai **Arsip**, serta matriks penilaian alternatif.
+- **Input Data Terstruktur (`/input-data`):** Judul analisis anti-duplikat per user, CRUD kriteria & alternatif, drag-and-drop urutan prioritas kriteria, simpan sebagai **Arsip**, serta matriks penilaian alternatif.
 - **Bobot Rank Sum (`/bobot`):** Rumus, penjelasan 3 langkah, tabel perhitungan langkah demi langkah, dan visualisasi Donut Chart proporsi bobot.
-- **Hasil Ranking & Detail Perhitungan (`/hasil`):** Rekomendasi prioritas utama, tabel peringkat berwarna per tingkat prioritas, stepper detail 4 langkah TOPSIS, dan **Unduh Laporan CSV** yang langsung rapi saat dibuka di Microsoft Excel.
-- **Riwayat Analisis (`/riwayat`):** Arsip dan hasil analisis yang tersimpan di **Supabase PostgreSQL**, dapat dibuka kembali, dilanjutkan dari arsip, atau dihapus secara *cascade*.
+- **Hasil Ranking & Detail Perhitungan (`/hasil`):** Rekomendasi prioritas utama, tabel peringkat, stepper detail 4 langkah TOPSIS, dan **Unduh Laporan CSV**.
+- **Riwayat Analisis (`/riwayat`):** Arsip dan hasil analisis, dapat dibuka kembali, dilanjutkan dari arsip, atau dihapus secara *cascade*.
 
 ---
 
@@ -69,7 +69,7 @@ AUTH_SECRET="ganti-dengan-secret-acak-yang-aman"
 ### 4. Setup Skema Database (Cukup Sekali untuk Satu Tim)
 Jika database Supabase masih kosong, buka **Supabase Dashboard → SQL Editor**, lalu jalankan isi file `supabase-schema.sql` untuk membuat 6 tabel (`users`, `calculations`, `criteria`, `alternatives`, `alternative_values`, `calculation_results`) beserta fungsi transaksi `save_calculation_tx`.
 
-*(Jika satu anggota tim sudah menjalankannya di database Supabase bersama, anggota tim lain tidak perlu menjalankannya lagi — cukup pasang `.env.local` yang sama.)*
+*(Jika satu anggota tim sudah menjalankannya di database Supabase bersama, anggota tim lain tidak perlu menjalankannya lagi, cukup pasang `.env.local` yang sama.)*
 
 ### 5. Jalankan Aplikasi
 ```bash
@@ -80,8 +80,6 @@ Buka browser dan akses:
 ```text
 http://localhost:3000
 ```
-
-> **Tips untuk pengguna macOS:** Hindari menaruh folder project di dalam `~/Documents` yang tersinkronisasi **iCloud Drive** karena ribuan file di `node_modules/` dapat menyebabkan `next dev` / `next build` lambat atau mengalami `ETIMEDOUT`. Simpan project di folder lokal seperti `~/Projects/AQRank-DSS`.
 
 ### Perintah Lainnya
 ```bash

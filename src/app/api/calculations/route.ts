@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUserId } from "@/lib/auth";
-import { resolveActiveUserId } from "@/lib/activeUser";
 import {
   runFullDss,
   type AlternativeInput,
@@ -11,14 +10,17 @@ import {
 
 /**
  * BACKEND ENDPOINT: GET /api/calculations
- * Mengambil riwayat perhitungan DSS dari Supabase (`public.calculations`).
+ * Mengambil riwayat perhitungan DSS milik user yang sedang login.
  */
 export async function GET() {
   try {
-    const supabase = await createClient();
     const sessionUserId = await getSessionUserId();
+    if (sessionUserId === null) {
+      return NextResponse.json({ error: "Belum login" }, { status: 401 });
+    }
 
-    let query = supabase
+    const supabase = await createClient();
+    const { data: calcs, error } = await supabase
       .from("calculations")
       .select(
         `
@@ -28,18 +30,13 @@ export async function GET() {
         status,
         created_at,
         updated_at,
-        alternatives(alternative_id, name),
+        alternatives(alternative_id, code, name),
         criteria(criterion_id),
         calculation_results(alternative_id, preference_score, final_rank)
       `
       )
+      .eq("user_id", sessionUserId)
       .order("created_at", { ascending: false });
-
-    if (sessionUserId !== null) {
-      query = query.eq("user_id", sessionUserId);
-    }
-
-    const { data: calcs, error } = await query;
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -48,6 +45,7 @@ export async function GET() {
     const rows = (calcs ?? []).map((c) => {
       const alts = (c.alternatives ?? []) as Array<{
         alternative_id: number;
+        code: string;
         name: string;
       }>;
       const crits = (c.criteria ?? []) as Array<{ criterion_id: number }>;
@@ -56,7 +54,16 @@ export async function GET() {
         preference_score: number;
         final_rank: number;
       }>;
-      const top = results.find((r) => r.final_rank === 1);
+
+      // Prioritas Utama = nilai Ci (preference_score) terendah / final_rank terbesar
+      const top =
+        results.length > 0
+          ? results.reduce((lowest, cur) =>
+              Number(cur.preference_score) < Number(lowest.preference_score)
+                ? cur
+                : lowest
+            )
+          : undefined;
       const topAlt = top
         ? alts.find((a) => a.alternative_id === top.alternative_id)
         : undefined;
@@ -70,7 +77,7 @@ export async function GET() {
         updated_at: c.updated_at,
         alternatives_count: alts.length,
         criteria_count: crits.length,
-        top_alternative_name: topAlt?.name ?? null,
+        top_alternative_name: topAlt ? `${topAlt.code} · ${topAlt.name}` : null,
         top_score: top ? Number(top.preference_score) : null,
       };
     });
@@ -98,8 +105,15 @@ interface SaveCalculationBody {
  */
 export async function POST(request: Request) {
   try {
+    const userId = await getSessionUserId();
+    if (userId === null) {
+      return NextResponse.json(
+        { error: "Sesi login tidak ditemukan. Silakan login kembali." },
+        { status: 401 }
+      );
+    }
+
     const supabase = await createClient();
-    const userId = await resolveActiveUserId(supabase);
 
     const body = (await request.json()) as SaveCalculationBody;
     const title = body.title?.trim() ?? "";

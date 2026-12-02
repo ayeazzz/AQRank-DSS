@@ -42,6 +42,8 @@ export async function GET() {
   }
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 interface UpdateUserBody {
   name?: string;
   email?: string;
@@ -64,6 +66,13 @@ export async function PATCH(request: Request) {
     if (!name || !email) {
       return NextResponse.json(
         { error: "Nama dan email wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    if (!EMAIL_REGEX.test(email)) {
+      return NextResponse.json(
+        { error: "Format email tidak valid." },
         { status: 400 }
       );
     }

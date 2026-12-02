@@ -2,7 +2,14 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 
 const SESSION_COOKIE_NAME = "aqrank_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 hari
+const SESSION_DEFAULT_MAX_AGE_SECONDS = 60 * 30; // 30 menit
+const SESSION_REMEMBER_MAX_AGE_SECONDS = 60 * 60 * 24 * 14; // 14 hari
+
+function getSessionMaxAge(rememberMe: boolean): number {
+  return rememberMe
+    ? SESSION_REMEMBER_MAX_AGE_SECONDS
+    : SESSION_DEFAULT_MAX_AGE_SECONDS;
+}
 
 function getAuthSecret(): string {
   return (
@@ -40,10 +47,10 @@ interface SessionPayload {
   exp: number;
 }
 
-export function createSessionToken(userId: number): string {
+export function createSessionToken(userId: number, rememberMe = false): string {
   const payload: SessionPayload = {
     userId,
-    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + getSessionMaxAge(rememberMe),
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
     "base64url"
@@ -96,14 +103,14 @@ export async function getSessionUserId(): Promise<number | null> {
   return payload ? payload.userId : null;
 }
 
-export function getSessionCookieConfig(token: string) {
+export function getSessionCookieConfig(token: string, rememberMe = false) {
   return {
     name: SESSION_COOKIE_NAME,
     value: token,
     httpOnly: true,
     sameSite: "lax" as const,
     path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
+    maxAge: getSessionMaxAge(rememberMe),
     secure: process.env.NODE_ENV === "production",
   };
 }

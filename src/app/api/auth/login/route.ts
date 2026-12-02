@@ -11,6 +11,7 @@ import {
 interface LoginBody {
   email?: string;
   password?: string;
+  rememberMe?: boolean;
 }
 
 export async function POST(request: Request) {
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as LoginBody;
     const email = body.email?.trim().toLowerCase() ?? "";
     const password = body.password ?? "";
+    const rememberMe = Boolean(body.rememberMe);
 
     if (!email || !password) {
       return NextResponse.json(
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
         .eq("user_id", user.user_id);
     }
 
-    const token = createSessionToken(Number(user.user_id));
+    const token = createSessionToken(Number(user.user_id), rememberMe);
     const response = NextResponse.json({
       user: {
         userId: user.user_id,
@@ -87,7 +89,7 @@ export async function POST(request: Request) {
         lastLogin: nowIso,
       },
     });
-    response.cookies.set(getSessionCookieConfig(token));
+    response.cookies.set(getSessionCookieConfig(token, rememberMe));
     return response;
   } catch (error) {
     const message =
