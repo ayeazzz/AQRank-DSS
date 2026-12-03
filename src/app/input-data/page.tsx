@@ -322,7 +322,7 @@ export default function InputDataPage() {
       if (res.status === 409) {
         focusTitleWithError(
           json.error ??
-            "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."
+          "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."
         );
         return;
       }
@@ -466,47 +466,43 @@ export default function InputDataPage() {
         {/* 1. Kartu Judul Analisis */}
         <form
           onSubmit={handleSaveTitle}
-          className="rounded-2xl bg-white border border-[#E3E8E4] overflow-hidden"
+          className="rounded-2xl bg-white border border-[#E3E8E4] px-6 py-5 space-y-3"
         >
-          <div className="px-6 py-4 border-b border-[#EDF0ED]">
-            <p className="text-[11px] font-bold uppercase tracking-[1.54px] text-[#5F7168]">
-              JUDUL
-            </p>
-            <h2 className="font-display text-[18px] font-extrabold text-[#14211B] mt-0.5">
-              Judul Analisis
-            </h2>
-          </div>
+          <label
+            htmlFor="analysis-title"
+            className="block font-display text-[18px] font-extrabold text-[#14211B]"
+          >
+            Judul Analisis
+          </label>
 
-          <div className="px-6 py-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div className="flex-1 space-y-1.5">
-              <label
-                htmlFor="analysis-title"
-                className="block text-[13px] font-bold text-[#14211B]"
-              >
-                Judul <span className="text-[#B42318]">*</span>
-              </label>
-                <input
-                  id="analysis-title"
-                  type="text"
-                  value={titleDraft}
-                  onChange={(e) => {
-                    setTitleDraft(e.target.value);
-                    if (e.target.value.trim()) setTitleErrorMsg(null);
-                  }}
-                  placeholder="Masukkan judul analisis..."
-                  aria-invalid={Boolean(titleErrorMsg || liveDuplicateTitle)}
-                  className={`w-full h-[44px] rounded-[10px] border px-3.5 text-sm text-[#14211B] focus:outline-none focus:ring-2 transition ${
-                    titleErrorMsg || liveDuplicateTitle
-                      ? "border-red-500 bg-red-50/40 ring-2 ring-red-500/20 focus:border-red-600 focus:ring-red-500/30"
-                      : "border-[#CFDAD3] bg-white focus:ring-[#21604A]/25 focus:border-[#21604A]"
+              <input
+                id="analysis-title"
+                type="text"
+                value={titleDraft}
+                onChange={(e) => {
+                  setTitleDraft(e.target.value);
+                  if (e.target.value.trim()) setTitleErrorMsg(null);
+                }}
+                placeholder="Masukkan judul analisis..."
+                aria-invalid={Boolean(titleErrorMsg || liveDuplicateTitle)}
+                className={`w-full h-[44px] rounded-[10px] border px-3.5 text-sm text-[#14211B] focus:outline-none focus:ring-2 transition ${titleErrorMsg || liveDuplicateTitle
+                    ? "border-red-500 bg-red-50/40 ring-2 ring-red-500/20 focus:border-red-600 focus:ring-red-500/30"
+                    : "border-[#CFDAD3] bg-white focus:ring-[#21604A]/25 focus:border-[#21604A]"
                   }`}
-                />
-                {(titleErrorMsg || liveDuplicateTitle) && (
-                  <p className="text-xs font-semibold text-[#B42318]">
-                    {titleErrorMsg ??
-                      "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."}
-                  </p>
-                )}
+              />
+              {(titleErrorMsg || liveDuplicateTitle) && (
+                <p className="text-xs font-semibold text-[#B42318]">
+                  {titleErrorMsg ??
+                    "Judul analisis tersebut sudah ada. Gunakan judul lain yang berbeda."}
+                </p>
+              )}
+              {titleSavedMsg && (
+                <p className="text-xs font-semibold text-[#174F3B]">
+                  ✓ Judul analisis berhasil disimpan.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
@@ -525,12 +521,6 @@ export default function InputDataPage() {
               </button>
             </div>
           </div>
-
-          {titleSavedMsg && (
-            <div className="px-6 pb-4 text-xs font-semibold text-[#174F3B]">
-              ✓ Judul analisis berhasil disimpan.
-            </div>
-          )}
         </form>
 
         {/* 2. KRITERIA & ALTERNATIF */}
@@ -605,11 +595,10 @@ export default function InputDataPage() {
                             {c.name}
                           </span>
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                              c.attribute === "benefit"
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${c.attribute === "benefit"
                                 ? "bg-[#E5F0E8] text-[#174F3B]"
                                 : "bg-amber-100 text-[#A3652B]"
-                            }`}
+                              }`}
                           >
                             {c.attribute === "benefit" ? "↑ Benefit" : "↓ Cost"}
                           </span>
@@ -763,8 +752,8 @@ export default function InputDataPage() {
               {criteria.length < 1 || alternatives.length < 2
                 ? "Tambahkan minimal 1 kriteria dan 2 alternatif untuk menyimpan."
                 : penilaianUnlocked
-                ? "Struktur kriteria & alternatif tersimpan. Lengkapi nilai penilaian di bawah."
-                : `${criteria.length} kriteria dan ${alternatives.length} alternatif siap disimpan untuk membuka tabel penilaian.`}
+                  ? "Struktur kriteria & alternatif tersimpan. Lengkapi nilai penilaian di bawah."
+                  : `${criteria.length} kriteria dan ${alternatives.length} alternatif siap disimpan untuk membuka tabel penilaian.`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -861,11 +850,10 @@ export default function InputDataPage() {
                               {c.code}
                             </span>
                             <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                                c.attribute === "benefit"
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${c.attribute === "benefit"
                                   ? "bg-[#E5F0E8] text-[#174F3B]"
                                   : "bg-amber-100 text-[#A3652B]"
-                              }`}
+                                }`}
                             >
                               {c.attribute === "benefit" ? "Benefit" : "Cost"}
                             </span>
@@ -881,7 +869,7 @@ export default function InputDataPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EDF0ED]">
-                    {alternatives.map((alt) => (
+                    {alternatives.map((alt, rowIdx) => (
                       <tr key={alt.id} className="hover:bg-[#FAFBF9]/60">
                         <td className="py-3.5 px-5">
                           <div className="flex items-center gap-2.5">
@@ -893,7 +881,9 @@ export default function InputDataPage() {
                             </span>
                           </div>
                         </td>
-                        {sortedCriteria.map((c) => {
+                        {sortedCriteria.map((c, colIdx) => {
+                          const cellIndex =
+                            rowIdx * sortedCriteria.length + colIdx;
                           const cellVal = matrix[alt.id]?.[c.id] ?? 0;
                           const isOverflow =
                             Math.abs(cellVal) > MAX_MATRIX_VALUE;
@@ -908,8 +898,25 @@ export default function InputDataPage() {
                                 step="any"
                                 max={MAX_MATRIX_VALUE}
                                 min={0}
+                                data-matrix-idx={cellIndex}
                                 value={cellVal === 0 ? "" : cellVal}
                                 placeholder="0"
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    const nextIdx = e.shiftKey
+                                      ? cellIndex - 1
+                                      : cellIndex + 1;
+                                    const nextInput =
+                                      document.querySelector<HTMLInputElement>(
+                                        `input[data-matrix-idx="${nextIdx}"]`
+                                      );
+                                    if (nextInput) {
+                                      nextInput.focus();
+                                      nextInput.select();
+                                    }
+                                  }
+                                }}
                                 onChange={(e) => {
                                   const raw = e.target.value;
                                   setMatrixValue(
@@ -920,11 +927,10 @@ export default function InputDataPage() {
                                   setMatrixErrorMsg(null);
                                   setDbFeedback(null);
                                 }}
-                                className={`w-full rounded-lg border px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 transition ${
-                                  hasCellError
+                                className={`w-full rounded-lg border px-3 py-2 text-sm font-mono text-[#14211B] focus:outline-none focus:ring-2 transition ${hasCellError
                                     ? "border-red-500 bg-red-50/60 text-[#B42318] focus:border-red-600 focus:ring-red-500/25"
                                     : "border-[#CFDAD3] bg-white focus:ring-[#174F3B]/30 focus:border-[#174F3B]"
-                                }`}
+                                  }`}
                               />
                               {isOverflow && (
                                 <p className="text-[10px] font-semibold text-[#B42318] mt-1">
@@ -963,11 +969,10 @@ export default function InputDataPage() {
 
               {dbFeedback && (
                 <div
-                  className={`mx-6 mt-4 rounded-xl px-4 py-3 text-xs font-semibold flex items-center gap-2.5 ${
-                    dbFeedback.type === "ok"
+                  className={`mx-6 mt-4 rounded-xl px-4 py-3 text-xs font-semibold flex items-center gap-2.5 ${dbFeedback.type === "ok"
                       ? "bg-[#E5F0E8] border border-[#DCE8DE] text-[#174F3B]"
                       : "bg-red-50 border border-red-300 text-[#B42318]"
-                  }`}
+                    }`}
                 >
                   {dbFeedback.type === "error" && (
                     <svg

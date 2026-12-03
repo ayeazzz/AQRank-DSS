@@ -76,7 +76,7 @@ export function AppShell({ pageTitle, children }: AppShellProps) {
 
       {/* Sidebar Navigasi */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 bg-[#103D2E] text-white flex flex-col justify-between transition-all duration-200 lg:static lg:translate-x-0 shrink-0 ${
+        className={`fixed inset-y-0 left-0 z-40 bg-[#103D2E] text-white flex flex-col justify-between transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:translate-x-0 shrink-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         } ${sidebarCollapsed ? "lg:w-[72px] w-[252px]" : "w-[252px]"}`}
       >
